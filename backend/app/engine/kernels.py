@@ -6,7 +6,7 @@ Port từ source nghiên cứu (vendor/qso, commit 9912db6):
   - simulation_baselines._eval_heuristic    (LeastWork, WRR)
 Giữ nguyên thứ tự phép tính để kết quả trùng tuyệt đối (kiểm bằng tests/test_engine_equivalence.py).
 Bổ sung so với gốc, chỉ để hiển thị, không ảnh hưởng quyết định:
-  - trả Q-value, wait, delay và rủi ro của cả 3 server cho Decision Inspector;
+  - trả Q-value, wait, delay, rủi ro và feature quan sát của cả 3 server cho Decision Inspector;
   - Round Robin (baseline bổ sung của demo, không có trong paper).
 """
 import numpy as np
@@ -19,7 +19,8 @@ DDQN, SED, RISK_ONLY, LEAST_WORK, WRR, ROUND_ROBIN = 0, 1, 2, 3, 4, 5
 LATENCY, ACTION, PROPOSAL, RISK, PROPOSAL_RISK, WAIT_ERROR, DIRECT, WAIT, ORACLE_RISK = range(9)
 START, END, WORKER = 10, 11, 12
 Q0, RISK0, WAIT0, DELAY0 = 13, 16, 19, 22
-REC_WIDTH = 25
+OBS0 = 25          # 4 feature thô theo quan sát của router, mỗi server: wait_min, backlog_mean, wait_max, busy_frac
+REC_WIDTH = 37
 
 
 @njit(cache=True)
@@ -149,6 +150,18 @@ def dispatch(i, now, p50, p99, pred, deadline, demand, group,
     avail = predicted if router_est else truth
     risk_avail = predicted if guard_est else truth
     samples = bank[offsets[group]:offsets[group + 1]]
+    for j in range(m):  # chỉ để hiển thị trong Decision Inspector
+        rmin, rmax, total, busy = np.inf, 0., 0., 0.
+        for k in range(workers[j]):
+            r = max(0., avail[j, k] - now)
+            rmin = min(rmin, r)
+            rmax = max(rmax, r)
+            total += r
+            busy += r > 0
+        rec[OBS0 + 4 * j] = rmin
+        rec[OBS0 + 4 * j + 1] = total / workers[j]
+        rec[OBS0 + 4 * j + 2] = rmax
+        rec[OBS0 + 4 * j + 3] = busy / workers[j]
     q = rec[Q0:Q0 + 3]
     risk_all = rec[RISK0:RISK0 + 3]
     wait = rec[WAIT0:WAIT0 + 3]

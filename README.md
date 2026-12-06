@@ -37,6 +37,7 @@ cd ../frontend && npm install && npm run dev            # http://localhost:5173 
 ```bash
 cd backend && .venv/Scripts/python -m pytest -q         # cần artifacts/ và upstream/
 LAB_FULL_EQUIVALENCE=1 .venv/Scripts/python -m pytest -q tests/test_engine_equivalence.py   # so với kernel gốc trên toàn bộ workload
+cd frontend && npx playwright test                        # E2E trên stack Docker (http://localhost:8088), dùng Microsoft Edge có sẵn
 cd frontend && npm test
 ```
 

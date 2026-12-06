@@ -49,6 +49,7 @@ class DispatchRecord:
     risk: list[float]
     wait: list[float]
     delay: list[float]
+    obs: list[list[float]]   # theo router, mỗi server: wait_min, backlog_mean, wait_max, busy_frac
     proposed: int
     chosen: int
     override: bool
@@ -90,7 +91,7 @@ class SimCore:
         self.completed = 0
         self.missed = 0
         self.overrides = 0
-        self._latencies: list[float] = []
+        self._lat = np.zeros(4096)
         self.set_policy(policy, observers, model)
 
     # ---- cấu hình ----
@@ -128,7 +129,7 @@ class SimCore:
         chosen, proposed = int(rec[kernels.ACTION]), int(rec[kernels.PROPOSAL])
         start, end, worker = float(rec[kernels.START]), float(rec[kernels.END]), int(rec[kernels.WORKER])
         latency = float(rec[kernels.LATENCY])
-        missed = latency > r.deadline
+        missed = bool(latency > r.deadline)
         override = chosen != proposed
         self.received[chosen] += 1
         self.overrides += override
@@ -140,10 +141,11 @@ class SimCore:
         self._push(end, "COMPLETE", r.req_id, chosen, worker, latency, missed)
         return DispatchRecord(
             req_id=r.req_id, t=r.arrival, func_id=r.func_id, complexity=r.complexity, source=r.source,
-            deadline=r.deadline, policy=spec.name, observer_router=obs.router, observer_guard=obs.guard,
+            deadline=float(r.deadline), policy=spec.name, observer_router=obs.router, observer_guard=obs.guard,
             q=rec[kernels.Q0:kernels.Q0 + 3].tolist() if spec.uses_model else None,
             risk=rec[kernels.RISK0:kernels.RISK0 + 3].tolist(), wait=rec[kernels.WAIT0:kernels.WAIT0 + 3].tolist(),
-            delay=rec[kernels.DELAY0:kernels.DELAY0 + 3].tolist(), proposed=proposed, chosen=chosen,
+            delay=rec[kernels.DELAY0:kernels.DELAY0 + 3].tolist(),
+            obs=rec[kernels.OBS0:kernels.OBS0 + 12].reshape(3, 4).tolist(), proposed=proposed, chosen=chosen,
             override=override, override_reason=self._reason(spec, rec, override),
             worker=worker, start=start, end=end, latency=latency, missed=missed)
 
@@ -176,7 +178,9 @@ class SimCore:
                 self.busy[e.server] -= 1
                 self.completed += 1
                 self.missed += e.missed
-                self._latencies.append(e.latency)
+                if self.completed > len(self._lat):
+                    self._lat = np.concatenate([self._lat, np.zeros(len(self._lat))])
+                self._lat[self.completed - 1] = e.latency
             out.append({"type": e.kind, "t": e.t, "req_id": e.req_id, "server": e.server, "worker": e.worker,
                         **({"latency": e.latency, "missed": e.missed} if e.kind == "COMPLETE" else {})})
         self.now = max(self.now, t)
@@ -192,7 +196,7 @@ class SimCore:
                 "busy": int(self.busy[j]), "queue": int(self.queued[j]), "received": int(self.received[j]),
                 "remaining_s": float(np.maximum(free_at - self.now, 0.).sum()),
             })
-        lat = np.array(self._latencies) if self._latencies else np.zeros(0)
+        lat = self.latencies
         return {
             "t": self.now, "servers": servers, "dispatched": self.n, "completed": self.completed,
             "metrics": {
@@ -203,6 +207,15 @@ class SimCore:
                 "override_rate": self.overrides / self.n if self.n else None,
             },
         }
+
+    @property
+    def latencies(self) -> np.ndarray:
+        """Latency của các request đã hoàn tất, theo thứ tự hoàn tất."""
+        return self._lat[: self.completed]
+
+    @property
+    def finished(self) -> bool:
+        return not self._events
 
     @staticmethod
     def record_dict(r: DispatchRecord) -> dict:

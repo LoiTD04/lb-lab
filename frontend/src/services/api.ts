@@ -210,3 +210,20 @@ export const labApi = {
   experiment: (id: number) => get<ExperimentOut>(`/experiments/${id}`),
   requestsCsvUrl: (expId: number, armId: number) => `/api/experiments/${expId}/arms/${armId}/requests.csv`,
 }
+
+// ---------- Phiên tương tác (cho trang Tổng quan) ----------
+export interface LatestSession {
+  active: number
+  latest: {
+    session_id: number
+    config: { policy: string; workload_key: string; router: string; guard: string; family: string; seed: number | null }
+    group: string
+    snapshot: import('./session').Snapshot
+    updated_at: number
+    live: boolean
+  } | null
+}
+
+export const sessionApi = {
+  latest: () => get<LatestSession>('/sessions/latest'),
+}

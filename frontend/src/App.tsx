@@ -1,7 +1,9 @@
 import { Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
 import { BenchmarkPage } from './pages/BenchmarkPage'
-import { ComparisonPage, DashboardPage, HistoryPage, SimulationPage } from './pages/placeholders'
+import { ComparisonPage, HistoryPage } from './pages/placeholders'
+import { DashboardPage } from './pages/dashboard/DashboardPage'
+import { SimulationPage } from './pages/simulation/SimulationPage'
 
 export default function App() {
   return (
