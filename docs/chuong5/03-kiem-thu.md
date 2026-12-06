@@ -10,7 +10,7 @@
 | End-to-end trên stack Docker + MySQL | Playwright (Microsoft Edge) | 7 | **7/7 đạt** |
 | Kiểm định khoa học | `scripts/verify_scientific.py` | 3.600 lượt | **3.600/3.600 trùng kernel gốc**; 2.973/3.300 trùng số paper, 325 trong dung sai, 2 lệch (giải thích ở 5.3.4) |
 | Hiệu năng | `scripts/benchmark_perf.py` | 11 phép đo | 10/11 đạt (8 phiên đồng thời ở ×500 không đạt) |
-| Bền vững và tái lập sau khởi động lại | thủ công, có ghi lệnh | 3 | 3/3 đạt |
+| Bền vững, tái lập sau khởi động lại, cài sạch | thủ công, có ghi lệnh | 4 | 4/4 đạt (cài sạch đạt sau khi sửa healthcheck MySQL) |
 
 ## 5.3.2 Coverage backend
 Đo bằng pytest-cov trên toàn bộ gói `app`: **85%** câu lệnh (2.098 câu, 314 chưa chạy qua).
@@ -51,6 +51,7 @@
 | TC21 | Dữ liệu còn sau khi dựng lại stack | `docker compose down` rồi `up --build` | 47/47 lượt còn, P99 trùng từng chữ số; log 122.895 request tải được | thủ công | Đạt |
 | TC22 | Chạy lại sau khởi động lại | Chạy lại phiên #40 | `identical = [true, true]` | thủ công | Đạt |
 | TC23 | Giới hạn 8 phiên | Mở 9 phiên | Phiên thứ 9 bị từ chối kèm thông báo | `benchmark_perf.py` | Đạt |
+| TC24 | Cài sạch theo README | Clone mới, volume mới: `setup_artifacts.py`, `docker compose up --build`, `registry.sync` | 197/197 artifact khớp; lượt Verified đầu trùng kernel và paper; E2E 7/7 | thủ công | Đạt (lần đầu lỗi: API không kết nối được MySQL; đã sửa healthcheck) |
 
 ## 5.3.4 Kiểm định khoa học
 Chi tiết ở [`docs/verification/kiem-dinh-khoa-hoc.md`](../verification/kiem-dinh-khoa-hoc.md); dữ liệu từng lượt ở `verification-runs.csv`.

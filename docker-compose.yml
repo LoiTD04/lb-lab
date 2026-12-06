@@ -12,12 +12,15 @@ services:
     ports: ["3307:3306"]
     volumes: [mysql-data:/var/lib/mysql]
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-ulab", "-plab"]
+      # ping qua TCP: lần khởi tạo đầu, MySQL chạy một server tạm chỉ nghe socket nội bộ,
+      # ping qua localhost (socket) sẽ báo sẵn sàng quá sớm và api không kết nối được
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-ulab", "-plab"]
       interval: 5s
       retries: 20
 
   api:
     build: ./backend
+    restart: unless-stopped
     environment:
       LAB_DATABASE_URL: mysql+pymysql://lab:lab@mysql:3306/lblab
       LAB_ARTIFACTS_DIR: /lab/artifacts
