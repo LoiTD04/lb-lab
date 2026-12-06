@@ -1,0 +1,43 @@
+@startuml 09-seq-phien-mo-phong
+!include _style.iuml
+title Biểu đồ tuần tự — phiên mô phỏng tương tác (WebSocket /api/ws/session)
+actor "Người dùng" as U
+participant "SimulationPage\n(React)" as P
+participant "sessions.py\n(WebSocket)" as WS
+participant "SessionManager" as M
+participant "Session" as S
+participant "SimCore" as C
+database "MySQL" as DB
+
+U -> P : chọn cấu hình, bấm Áp dụng
+P -> WS : configure {config}
+WS -> M : open(build)
+M -> S : Session(cfg)
+S -> S : validate theo ma trận tương thích,\nnạp workload, checkpoint
+S -> C : SimCore(policy, observers, model)
+WS --> P : hello {info, snapshot}
+U -> P : bấm ▶ Chạy
+P -> WS : play
+loop mỗi 50 ms (khi đang chạy)
+  WS -> S : advance(0,05 × tốc độ)
+  S -> C : dispatch(request) cho mọi request đến trong khoảng
+  C -> C : decide: DDQN đề xuất,\nRuntime Guard kiểm rủi ro
+  C --> S : DispatchRecord
+  S -> C : advance_to(t)
+  WS --> P : tick {sample, snapshot}
+  P -> P : vẽ animation, cập nhật chỉ số
+end
+U -> P : + Request nặng
+P -> WS : inject {kind: heavy}
+WS -> S : inject(): lấy mẫu demand bằng RNG có seed
+WS --> P : injected {req_ids}
+U -> P : bấm một dòng nhật ký
+P -> WS : inspect {req_id}
+WS -> S : inspect(req_id)
+WS --> P : inspect {record}
+P -> U : Decision Inspector:\nQ-value, rủi ro, lý do override
+U -> P : Lưu vào Lịch sử
+P -> WS : save
+WS -> DB : history.save_sessions():\nExperiment, Arm, ArmResult,\nlịch can thiệp
+WS --> P : saved {experiment_id}
+@enduml

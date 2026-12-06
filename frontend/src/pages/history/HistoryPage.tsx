@@ -71,7 +71,7 @@ export function HistoryPage() {
           ) : !list.data.length ? (
             <p className="text-sm text-muted">Chưa có lượt chạy nào.</p>
           ) : (
-            <table className="w-full text-sm">
+            <table className="w-full text-sm [&_td]:pr-3 [&_th]:pr-3 [&_th]:whitespace-nowrap">
               <thead className="text-left text-xs text-muted">
                 <tr>
                   <th className="w-8 py-1.5" />
@@ -101,18 +101,18 @@ export function HistoryPage() {
                         />
                       </td>
                       <td className="tabular-nums">{e.id}</td>
-                      <td className="tabular-nums text-muted">{fmtDate(e.created_at)}</td>
+                      <td className="whitespace-nowrap tabular-nums text-muted">{fmtDate(e.created_at)}</td>
                       <td>
                         <Link to={`/history/${e.id}`} className="text-brand hover:underline">
                           {e.title}
                         </Link>
                       </td>
-                      <td>{kindLabel(e)}</td>
-                      <td>
+                      <td className="whitespace-nowrap">{kindLabel(e)}</td>
+                      <td className="whitespace-nowrap">
                         <ModeBadge mode={e.mode === 'verified' ? 'verified' : 'interactive'} />
                       </td>
                       <td className="tabular-nums">{e.arms.length}</td>
-                      <td className="tabular-nums">{e.injections ? `${e.injections} request` : '—'}</td>
+                      <td className="whitespace-nowrap tabular-nums">{e.injections ? `${e.injections} request` : '—'}</td>
                       <td>
                         <StatusBadge e={e} />
                       </td>

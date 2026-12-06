@@ -248,7 +248,7 @@ function Timeline({ o, color }: { o: O; color: string }) {
       grid: { left: 8, right: 70, top: 28, bottom: 24, containLabel: true },
       legend: { top: 0, left: 0, textStyle: { color: '#334155', fontSize: 11 }, itemWidth: 14, itemHeight: 2 },
       tooltip: { trigger: 'axis', valueFormatter: (v: number) => pct(v, 2) },
-      xAxis: { type: 'value', ...AXIS, name: 'phút', nameTextStyle: { color: '#64748b' }, splitLine: { show: false }, min: 0, max: 'dataMax' },
+      xAxis: { type: 'value', ...AXIS, name: 'phút', nameTextStyle: { color: '#64748b' }, splitLine: { show: false }, min: 0, max: 'dataMax', axisLabel: { ...AXIS.axisLabel, formatter: (v: number) => num(v, 0) } },
       yAxis: { type: 'value', ...AXIS, axisLabel: { ...AXIS.axisLabel, formatter: (v: number) => `${num(v * 100, 1)}%` } },
       series: [
         {

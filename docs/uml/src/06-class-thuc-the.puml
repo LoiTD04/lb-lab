@@ -1,0 +1,99 @@
+@startuml 06-class-thuc-the
+!include _style.iuml
+title Biểu đồ lớp thực thể (app/models/entities.py)
+hide circle
+class Workload {
+  key : str
+  dataset : str
+  group : str
+  n_requests : int
+  duration_s : float
+  offered_load : float
+  verified : bool
+}
+class Function {
+  dataset : str
+  func_id : str
+  complexity : str
+  est_p50 : float
+  est_p99 : float
+  slo : float
+  share : float
+}
+class Checkpoint {
+  family : str
+  seed : int
+  sha256 : str
+  verified : bool
+  scales : dict
+}
+class CompatRule {
+  policy : str
+  family : str
+  observer_router : str
+  observer_guard : str
+  workload_group : str
+  level : str
+}
+class ArtifactFile {
+  path : str
+  sha256_expected : str
+  sha256_actual : str
+  status : str
+}
+class BenchmarkResult {
+  source_file : str
+  source_row : int
+  family_group : str
+  method : str
+  metrics : dict
+}
+class Experiment {
+  mode : str
+  kind : str
+  title : str
+  status : str
+  created_at : datetime
+  finished_at : datetime
+}
+class ExperimentArm {
+  label : str
+  policy : str
+  family : str
+  seed : int
+  observer_router : str
+  observer_guard : str
+  slice_start : int
+  slice_end : int
+  load_scale : float
+}
+class ArmResult {
+  n : int
+  violations : int
+  violation_rate : float
+  mean_ms : float
+  p95_ms : float
+  p99_ms : float
+  overrides : int
+  ref_delta : dict
+}
+class ExperimentInjection {
+  t_sim : float
+  func_id : str
+  service_demand : float
+  deadline : float
+  kind : str
+}
+class JobLog {
+  ts : datetime
+  level : str
+  message : str
+}
+Experiment "1" *-- "1..6" ExperimentArm
+Experiment "1" *-- "0..*" ExperimentInjection
+Experiment "1" o-- "0..*" JobLog
+ExperimentArm "1" *-- "0..1" ArmResult
+ExperimentArm "0..*" --> "1" Workload
+Workload "0..*" ..> "0..*" Function : dùng hàm của dataset
+CompatRule ..> Checkpoint : family
+@enduml

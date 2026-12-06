@@ -126,6 +126,19 @@ test('Lịch sử: danh sách, so sánh hai lượt, bản in', async ({ page })
   await expect(page.getByText(/So sánh lượt #\d+ và #\d+/)).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/history.png`, fullPage: true })
   const href = await page.locator('table tbody a').first().getAttribute('href')
+
+  // xuất CSV tổng hợp từ trang chi tiết
+  await page.goto(href!)
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('link', { name: 'Tải CSV tổng hợp' }).click(),
+  ])
+  expect(download.suggestedFilename()).toMatch(/^exp\d+_summary\.csv$/)
+  const csv = await (await download.createReadStream()).toArray()
+  const text = Buffer.concat(csv).toString('utf-8')
+  expect(text.startsWith('﻿experiment,mode,kind,title')).toBeTruthy()
+  expect(text.split('\n').length).toBeGreaterThan(4)
+
   await page.goto(`${href}/print`)
   await expect(page.getByRole('heading', { name: 'Kết quả' })).toBeVisible({ timeout: 20_000 })
   await expect(page.getByRole('button', { name: 'In / lưu PDF' })).toBeVisible()

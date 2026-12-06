@@ -1,0 +1,152 @@
+@startuml 08-class-thiet-ke
+!include _style.iuml
+title Biểu đồ lớp chi tiết — lõi mô phỏng và phiên (backend/app/engine, app/session)
+skinparam classAttributeIconSize 0
+
+package "app.engine" {
+  class PolicySpec <<dataclass>> {
+    name : str
+    method : int
+    guard : bool
+    pred : str
+    uses_model : bool
+    oracle_only : bool
+  }
+  class Observers <<dataclass>> {
+    router : str
+    guard : str
+    + router_est() : bool
+    + guard_est() : bool
+  }
+  class Request <<dataclass>> {
+    req_id : int
+    arrival : float
+    func_id : str
+    demand : float
+    deadline : float
+    source : str
+  }
+  class DispatchRecord <<dataclass>> {
+    req_id : int
+    q : list[float]
+    risk : list[float]
+    wait : list[float]
+    proposed : int
+    chosen : int
+    override : bool
+    latency : float
+    missed : bool
+  }
+  class SimCore {
+    spec : PolicySpec
+    observers : Observers
+    trigger : float = 0.005
+    reduction : float = 0.005
+    now : float
+    + dispatch(r : Request) : DispatchRecord
+    + advance_to(t : float) : list[dict]
+    + snapshot() : dict
+    + latencies() : ndarray
+  }
+  class "kernels" <<module, numba>> {
+    + decide(...)
+    + dispatch(...)
+    + run_batch(...) : ndarray
+  }
+  class "verified" <<module>> {
+    MAX_ARMS = 6
+    + validate(...) : Rule
+    + create(...) : Experiment
+    + create_fast(...) : Experiment
+    + execute(...) : dict
+    + run(factory, experiment_id)
+  }
+  class "reference" <<module>> {
+    + original_kernel(...) : ndarray
+    + kernel_match(...) : dict
+    + paper_row(...) : dict
+    + compare_with_paper(...) : dict
+  }
+  class "history" <<module>> {
+    + save_sessions(db, sides, kind, title) : Experiment
+    + start_rerun(db, factory, exp_id) : Experiment
+    + same(a, b) : bool
+  }
+  class "analysis" <<module>> {
+    + latency_cdf(rec) : dict
+    + overrides(rec, arrivals, deadlines) : dict
+  }
+}
+
+package "app.session" {
+  class SessionConfig <<dataclass>> {
+    policy : str
+    workload_key : str
+    router : str
+    guard : str
+    family : str
+    seed : int
+    start_minute : float
+    duration_minutes : float
+    rng_seed : int
+  }
+  class Injection <<dataclass>> {
+    t : float
+    kind : str
+    func_id : str
+    deadline_factor : float
+    req_ids : list[int]
+  }
+  class Session {
+    cfg : SessionConfig
+    core : SimCore
+    t : float
+    load_scale : float
+    commands : list[dict]
+    + mode() : str
+    + advance(dt) : dict
+    + advance_until(t) : dict
+    + step() : dict
+    + run_to_end() : dict
+    + reset()
+    + set_load_scale(k)
+    + inject(kind, func_id, deadline_factor) : Injection
+    + apply_command(cmd)
+    + inspect(req_id) : dict
+    + result() : dict
+  }
+  class CompareSession {
+    left : Session
+    right : Session
+    + advance(dt) : dict
+    + step() : dict
+    + inject(...) : Injection
+    + mode() : str
+  }
+  class SessionManager {
+    limit : int = 8
+    latest : dict
+    + open(build) : (int, Session)
+    + replace(sid, build)
+    + close(sid)
+    + publish(sid, s, snapshot)
+  }
+}
+
+SimCore o-- PolicySpec
+SimCore o-- Observers
+SimCore ..> "kernels" : gọi decide/dispatch
+SimCore ..> Request
+SimCore ..> DispatchRecord : tạo
+Session *-- SimCore
+Session o-- SessionConfig
+Session *-- "0..*" Injection
+CompareSession *-- "2" Session
+SessionManager o-- "0..8" Session
+SessionManager o-- "0..8" CompareSession
+"verified" ..> "kernels" : run_batch
+"verified" ..> "reference"
+"verified" ..> "analysis"
+"history" ..> Session : replay
+"history" ..> "verified" : chạy lại batch
+@enduml

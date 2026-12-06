@@ -24,6 +24,7 @@ services:
       LAB_UPSTREAM_DIR: /lab/upstream/queue-state-observability
       LAB_RUNS_DIR: /lab/runs
       LAB_CORS_ORIGINS: '["http://localhost:8088"]'
+      LAB_WARMUP: "true"
     volumes:
       - ./artifacts:/lab/artifacts:ro
       - ./upstream:/lab/upstream:ro

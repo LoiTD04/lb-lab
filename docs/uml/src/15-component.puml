@@ -1,0 +1,51 @@
+@startuml 15-component
+!include _style.iuml
+title Biểu đồ thành phần
+skinparam componentStyle uml2
+
+actor "Người dùng" as U
+node "Trình duyệt" {
+  [Ứng dụng SPA\n(5 trang)] as SPA
+}
+node "Web server (nginx)" {
+  [Tệp tĩnh SPA] as STATIC
+  [Reverse proxy /api] as PROXY
+}
+node "API server (FastAPI)" {
+  component "REST API\n/api/registry, /api/benchmark,\n/api/experiments" as REST
+  component "WebSocket\n/api/ws/session, /api/ws/compare" as WS
+  component "SessionManager" as SM
+  component "SimCore\n(numba kernel)" as SIM
+  component "Verified runner\n+ đối chiếu kernel gốc, paper" as VR
+  component "Phân tích override" as AN
+  component "Lịch sử, chạy lại" as HIS
+  component "Registry\n(workload, checkpoint,\nma trận tương thích)" as REG
+  component "Artifact verifier\n(SHA256)" as AV
+}
+database "MySQL 8.4" as DB
+folder "artifacts v1.0.0" as ART
+folder "upstream @9912db6" as UP
+
+U --> SPA
+SPA --> STATIC : tải trang
+SPA --> PROXY : HTTP + WebSocket
+PROXY --> REST
+PROXY --> WS
+WS --> SM
+SM --> SIM
+REST --> VR
+REST --> HIS
+REST --> REG
+VR --> SIM
+VR --> AN
+VR --> UP : chạy kernel gốc
+HIS --> SIM
+HIS --> VR
+REG --> AV
+AV --> ART
+SIM --> ART : workload, checkpoint
+REST --> DB
+HIS --> DB
+VR --> DB
+REG --> DB
+@enduml

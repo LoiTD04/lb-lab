@@ -1,0 +1,35 @@
+@startuml 11-seq-chay-lai
+!include _style.iuml
+title Biểu đồ tuần tự — Chạy lại và kiểm tái lập (POST /api/experiments/{id}/rerun)
+actor "Người dùng" as U
+participant "HistoryDetail\n(React)" as P
+participant "experiments.py" as API
+participant "history" as H
+participant "Session.replay" as S
+participant "verified.run" as V
+database "MySQL" as DB
+
+U -> P : bấm Chạy lại
+P -> API : POST /experiments/{id}/rerun
+API -> H : start_rerun(id)
+H -> DB : sao chép cấu hình, arm, lịch chèn\nthành thí nghiệm mới (pending)
+API --> P : 202 {new_id}
+P -> P : chuyển tới /history/{new_id}
+H -> H : _rerun_job() (nền)
+alt lượt lưu từ phiên tương tác
+  loop từng bên
+    H -> DB : đọc lịch phiên (chuỗi JSON)
+    H -> S : replay(config, commands, until, finished)
+    S -> S : phát lại đúng lệnh tại đúng\nmốc thời gian, không lấy mẫu lại
+    H -> DB : INSERT arm_result
+  end
+else lượt batch (Verified / So sánh nhanh)
+  H -> V : run(new_id)
+end
+H -> DB : nạp lại cả hai bản
+H -> H : so: request, trễ hạn, P95, P99,\noverride, SHA-256 của toàn bộ latency
+H -> DB : ghi identical, job_log
+P -> API : GET /experiments/{new_id}
+API --> P : identical = true/false
+P -> U : "✓ Trùng tuyệt đối với lượt gốc #id"
+@enduml

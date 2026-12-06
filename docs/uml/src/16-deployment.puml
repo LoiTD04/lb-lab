@@ -1,0 +1,33 @@
+@startuml 16-deployment
+!include _style.iuml
+title Biểu đồ triển khai — Docker Compose (một máy)
+
+node "Máy người dùng" {
+  node "Trình duyệt (Edge/Chrome)" as BR
+}
+node "Máy chủ chạy Docker\n(máy cá nhân hoặc VPS)" as HOST {
+  node "container web\nnginx:1.29-alpine\ncổng 8088 → 80" as WEB {
+    artifact "SPA build (HTML, JS, CSS)" as SPA
+    artifact "nginx.conf\n(proxy /api, /api/ws)" as NG
+  }
+  node "container api\npython:3.13-slim\ncổng 8000" as API {
+    artifact "uvicorn app.main:app" as APP
+    artifact "alembic upgrade head\n(lúc khởi động)" as ALB
+  }
+  node "container mysql\nmysql:8.4\ncổng 3307 → 3306" as MY {
+    database "lblab (utf8mb4)" as DB
+  }
+  folder "./artifacts (gắn chỉ đọc)" as ART
+  folder "./upstream (gắn chỉ đọc)" as UP
+  storage "volume mysql-data" as V1
+  storage "volume runs\n(CSV từng request)" as V2
+}
+
+BR --> WEB : HTTP :8088
+WEB --> API : HTTP / WebSocket :8000
+API --> MY : TCP 3306 (pymysql)
+API --> ART : /lab/artifacts
+API --> UP : /lab/upstream
+API --> V2 : /lab/runs
+MY --> V1 : /var/lib/mysql
+@enduml

@@ -1,0 +1,126 @@
+@startuml 05-erd
+!include _style.iuml
+title Sơ đồ thực thể liên kết (ERD) — sinh theo migration 0001 + 0002
+hide circle
+skinparam linetype ortho
+
+entity artifact_files {
+  * id : INT <<PK>>
+  --
+  release : VARCHAR(32)
+  path : VARCHAR(512)
+  bytes : INT
+  sha256_expected : VARCHAR(64)
+  sha256_actual : VARCHAR(64)
+  reference : VARCHAR(128)
+  status : VARCHAR(16)
+  checked_at : DATETIME
+  <<UNIQUE(release, path)>>
+}
+entity workloads {
+  * id : INT <<PK>>
+  --
+  key : VARCHAR(64) <<UNIQUE>>
+  dataset, day, window, group
+  n_requests : INT
+  duration_s, offered_load : DOUBLE
+  path, sha256 : VARCHAR
+  verified : BOOL
+}
+entity functions {
+  * id : INT <<PK>>
+  --
+  dataset, func_id : VARCHAR
+  bank_index : INT
+  complexity : VARCHAR(8)
+  est_p50, est_p99, slo, share : DOUBLE
+  <<UNIQUE(dataset, func_id)>>
+}
+entity checkpoints {
+  * id : INT <<PK>>
+  --
+  family : VARCHAR(32)
+  seed : INT
+  path, sha256 : VARCHAR
+  verified : BOOL
+  scales : JSON
+  <<UNIQUE(family, seed)>>
+}
+entity compat_rules {
+  * id : INT <<PK>>
+  --
+  policy, family : VARCHAR(32)
+  observer_router, observer_guard : VARCHAR(4)
+  workload_group : VARCHAR(32)
+  level : VARCHAR(4)  (V | S)
+  ref_source, note : VARCHAR(256)
+}
+entity benchmark_results {
+  * id : INT <<PK>>
+  --
+  source_file : VARCHAR(256)
+  source_row : INT
+  family_group, dataset, day
+  workload_key : VARCHAR(64)
+  seed : INT
+  method, checkpoint_family
+  observer_router, observer_guard
+  guard : BOOL
+  metrics : JSON
+}
+entity experiments {
+  * id : INT <<PK>>
+  --
+  mode : VARCHAR(16)  (verified | interactive)
+  kind : VARCHAR(16)  (session | fast | visual)
+  title : VARCHAR(256)
+  status : VARCHAR(16)
+  created_at, finished_at : DATETIME
+  error : TEXT
+}
+entity experiment_arms {
+  * id : INT <<PK>>
+  --
+  * experiment_id : INT <<FK>>
+  * workload_id : INT <<FK>>
+  label, policy, family : VARCHAR
+  seed : INT
+  observer_router, observer_guard : VARCHAR(4)
+  slice_start, slice_end : INT
+  load_scale, bias : DOUBLE
+}
+entity arm_results {
+  * id : INT <<PK>>
+  --
+  * arm_id : INT <<FK, UNIQUE>>
+  n, violations, overrides : INT
+  violation_rate, mean_ms, p95_ms, p99_ms : DOUBLE
+  override_rate, wait_bias_ms, wait_mae_ms : DOUBLE
+  met_budget : BOOL
+  runtime_s : DOUBLE
+  ref_delta : JSON
+  log_path : VARCHAR(512)
+}
+entity experiment_injections {
+  * id : INT <<PK>>
+  --
+  * experiment_id : INT <<FK>>
+  t_sim, service_demand, deadline : DOUBLE
+  func_id : VARCHAR(8)
+  kind : VARCHAR(16)
+}
+entity job_logs {
+  * id : INT <<PK>>
+  --
+  experiment_id : INT <<FK>>
+  ts : DATETIME
+  level : VARCHAR(8)
+  message : TEXT
+}
+
+experiments ||--o{ experiment_arms
+experiments ||--o{ experiment_injections
+experiments |o--o{ job_logs
+experiment_arms ||--o| arm_results
+workloads ||--o{ experiment_arms
+@enduml

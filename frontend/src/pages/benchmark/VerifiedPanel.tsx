@@ -5,7 +5,7 @@ import { Card, Stat } from '../../components/ui'
 import { vi } from '../../i18n/vi'
 import { type ArmOut, type CompatRule, type ExperimentOut, api, labApi } from '../../services/api'
 import { Select } from './ExplorerPanel'
-import { FAMILY_LABEL, GROUP_LABEL, ms, pct } from './labels'
+import { FAMILY_LABEL, GROUP_LABEL, ms, num as fmt, pct } from './labels'
 
 const METRIC_LABEL: Record<string, string> = {
   violations: 'Số vi phạm',
@@ -193,7 +193,7 @@ export function ArmView({ expId, arm }: { expId: number; arm: ArmOut }) {
           <Stat label="Tỉ lệ vi phạm" value={pct(r.violation_rate)} hint={r.met_budget ? 'Đạt ngưỡng 0,5%' : 'Không đạt ngưỡng 0,5%'} />
           <Stat label="P99" value={ms(r.p99_ms)} hint={`P95 ${ms(r.p95_ms)} · mean ${ms(r.mean_ms)}`} />
           <Stat label="Override" value={pct(r.override_rate, 2)} hint={`${r.overrides.toLocaleString('vi-VN')} lần`} />
-          <Stat label="Request" value={r.n.toLocaleString('vi-VN')} hint={`SimCore chạy ${r.runtime_s.toFixed(2)} s`} />
+          <Stat label="Request" value={r.n.toLocaleString('vi-VN')} hint={c.session ? 'Phiên tương tác lưu lại' : `SimCore chạy ${fmt(r.runtime_s, 2)} s`} />
         </div>
         {r.has_log && (
           <a href={labApi.requestsCsvUrl(expId, arm.id)} className="mt-3 inline-block text-sm text-brand hover:underline">

@@ -1,0 +1,38 @@
+@startuml 10-seq-so-sanh-nhanh
+!include _style.iuml
+title Biểu đồ tuần tự — So sánh nhanh (POST /api/compare/fast)
+actor "Người dùng" as U
+participant "FastPanel\n(React)" as P
+participant "experiments.py\n(REST)" as API
+participant "verified" as V
+participant "ThreadPool\n(2 luồng)" as T
+participant "kernels.run_batch" as K
+participant "reference" as R
+database "MySQL" as DB
+
+U -> P : chọn preset / arm, workload, đoạn
+P -> API : POST /compare/fast {arms, workload_key, slice}
+API -> V : create_fast()
+V -> V : validate từng arm (ma trận tương thích)
+V -> DB : INSERT experiment (pending), arms
+API -> T : submit(run, experiment_id)
+API --> P : 202 {id}
+loop poll 0,8 s cho đến khi xong
+  P -> API : GET /experiments/{id}
+end
+T -> V : run()
+loop từng arm
+  V -> K : run_batch(x[lo:hi], checkpoint, quan sát)
+  V -> R : original_kernel() trên cùng máy
+  V -> R : kernel_match(): so từng request
+  alt chạy nguyên workload và ô mức V
+    V -> R : paper_row() + compare_with_paper()
+  end
+  V -> V : analysis.analyze(): CDF, Guard override
+  V -> DB : INSERT arm_result, job_log; commit
+end
+V -> DB : experiment.status = done
+P -> API : GET /experiments/{id}
+API --> P : kết quả + đối chiếu + phân tích
+P -> U : bảng tổng hợp, biểu đồ, phân tích override
+@enduml

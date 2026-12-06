@@ -1,0 +1,33 @@
+@startuml 03-usecase-uc02-mo-phong-so-sanh
+!include _style.iuml
+title UC02 Mô phỏng và so sánh thuật toán
+left to right direction
+actor "Người dùng" as U
+rectangle "Trang Mô phỏng / So sánh" {
+  usecase "Cấu hình phiên\n(thuật toán, checkpoint,\nquan sát, workload, đoạn)" as B1
+  usecase "Điều khiển phiên\n(chạy, dừng, từng bước,\nreset, chạy đến hết, tốc độ)" as B2
+  usecase "Chèn request\n(nhẹ/vừa/nặng/burst/hàm)" as B3
+  usecase "Đổi cường độ tải" as B4
+  usecase "Xem Decision Inspector" as B5
+  usecase "So sánh nhanh\n(tối đa 6 arm)" as B6
+  usecase "So sánh trực quan\n(2 phiên song song)" as B7
+  usecase "Chọn kịch bản dựng sẵn" as B8
+  usecase "Phân tích Guard override" as B9
+  usecase "Lưu vào Lịch sử" as B10
+  usecase "Kiểm tra ma trận\ntương thích" as B11
+}
+U --> B1
+U --> B2
+U --> B6
+U --> B7
+B1 ..> B11 : <<include>>
+B6 ..> B11 : <<include>>
+B2 <.. B3 : <<extend>>
+B2 <.. B4 : <<extend>>
+B2 <.. B5 : <<extend>>
+B2 <.. B10 : <<extend>>
+B7 ..> B2 : <<include>>
+B6 <.. B8 : <<extend>>
+B7 <.. B8 : <<extend>>
+B6 <.. B9 : <<extend>>
+@enduml

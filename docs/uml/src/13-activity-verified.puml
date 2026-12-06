@@ -1,0 +1,33 @@
+@startuml 13-activity-verified
+!include _style.iuml
+title Biểu đồ hoạt động — Verified Simulation / So sánh nhanh (verified.run)
+|Người dùng|
+start
+:Chọn cấu hình trong ma trận tương thích;
+:Bấm Chạy;
+|API|
+if (Cấu hình hợp lệ?) then (không)
+  :Trả 422 kèm lý do;
+  stop
+endif
+:Tạo Experiment (pending), trả 202;
+|Job nền|
+:status = running;
+repeat :Lấy arm kế tiếp;
+  :SimCore.run_batch trên đoạn [lo, hi);
+  :Chạy kernel gốc trên cùng máy;
+  :So từng request → identical / mismatch;
+  if (Nguyên workload và ô mức V?) then (có)
+    :Tìm dòng tham chiếu trong CSV paper;
+    :So 9 chỉ số (trùng ≤ 1e-9, dung sai < 1e-3);
+  else (không)
+    :Bỏ qua so paper;
+  endif
+  :Phân tích CDF latency và Guard override;
+  :Lưu ArmResult + log từng request (.npz);
+repeat while (Còn arm?) is (có)
+:status = done;
+|Người dùng|
+:Xem bảng tổng hợp, đối chiếu, biểu đồ;
+stop
+@enduml

@@ -1,0 +1,59 @@
+@startuml 18-state-man-hinh
+!include _style.iuml
+title Biểu đồ trạng thái màn hình — điều hướng giữa 5 trang
+hide empty description
+
+[*] --> TongQuan : mở http://host:8088
+
+state "01 · Tổng quan  /" as TongQuan : trạng thái phiên gần nhất,\nlượt chạy gần đây
+state "02 · Mô phỏng  /simulation" as MoPhong {
+  state "Chưa kết nối" as MP0
+  state "Phiên đang mở" as MP1 : xem biểu đồ trạng thái phiên (17)
+  state "Mất kết nối" as MP2
+  [*] --> MP0
+  MP0 --> MP1 : hello
+  MP1 --> MP1 : Áp dụng cấu hình mới
+  MP1 --> MP2 : socket đóng\n(API khởi động lại / rảnh 30 phút)
+  MP2 --> MP0 : tải lại trang
+}
+state "03 · So sánh  /comparison" as SoSanh {
+  state "So sánh nhanh  ?tab=fast" as SSN
+  state "So sánh trực quan  ?tab=visual" as SST
+  [*] --> SSN
+  SSN --> SST : chọn tab
+  SST --> SSN : chọn tab
+  state "Chờ kết quả" as SSN1
+  SSN --> SSN1 : Chạy so sánh (202)
+  SSN1 --> SSN : status = done / failed
+}
+state "04 · Thực nghiệm  /benchmark" as ThucNghiem {
+  state "Benchmark Explorer  ?tab=results" as BE
+  state "Verified Simulation  ?tab=verified" as VS
+  state "Tài nguyên thực nghiệm  ?tab=resources" as TN
+  [*] --> BE
+  BE --> VS
+  VS --> TN
+  TN --> BE
+}
+state "05 · Lịch sử  /history" as LichSu {
+  state "Danh sách lượt" as LS0
+  state "So sánh hai lượt" as LS1
+  state "Chi tiết  /history/:id" as LS2
+  [*] --> LS0
+  LS0 --> LS1 : đánh dấu 2 lượt
+  LS1 --> LS0 : bỏ đánh dấu
+  LS0 --> LS2 : chọn một lượt
+  LS2 --> LS2 : Chạy lại → lượt mới
+}
+state "Bản in  /history/:id/print" as BanIn : tab mới, không có thanh điều hướng
+
+TongQuan --> MoPhong : thanh điều hướng
+TongQuan --> SoSanh
+TongQuan --> ThucNghiem
+TongQuan --> LichSu
+TongQuan --> LS2 : bấm lượt gần đây
+MoPhong --> LS2 : Lưu vào Lịch sử → "Đã lưu #id"
+SST --> LS2 : Lưu vào Lịch sử → "Đã lưu #id"
+LS2 --> BanIn : In / lưu PDF
+note "Thanh điều hướng bên trái luôn hiện:\nmọi trang 01–05 chuyển được sang nhau" as N1
+@enduml

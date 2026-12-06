@@ -1,0 +1,34 @@
+@startuml 12-activity-dinh-tuyen
+!include _style.iuml
+title Biểu đồ hoạt động — định tuyến một request (kernels.decide)
+start
+:Request đến (arrival, p50, p99, deadline);
+:Đọc trạng thái hàng đợi 3 server\ntheo quan sát của router (Oracle hoặc Estimated);
+if (Thuật toán?) then (Fixed-DDQN)
+  :Chuẩn hóa 4 feature request + 6 feature/server;
+  :Mạng DDQN (2 lớp ẩn ReLU) tính Q-value;
+  :Đề xuất = argmax Q;
+elseif (SED / RiskOnly)
+  :Ước lượng delay = chờ ngắn nhất + dự đoán / speed;
+  :Đề xuất = argmin delay;
+else (LeastWork / WRR / Round Robin)
+  :Chọn theo heuristic;
+  :Không có guard;
+  stop
+endif
+:Rủi ro trễ hạn của server đề xuất\n= survival(demand bank, (deadline − chờ) × speed)\ntheo quan sát của guard;
+if (RiskOnly, hoặc bật Guard và rủi ro > θ = 0,5%?) then (có)
+  :Tính rủi ro của 2 server còn lại;
+  :Chọn server rủi ro thấp nhất\n(hòa thì theo Q-value / delay);
+  if (Không phải RiskOnly và\nrủi ro giảm < 0,5%?) then (đúng)
+    :Giữ server đề xuất;
+  else (sai)
+    :Override sang server mới;
+  endif
+else (không)
+  :Giữ server đề xuất;
+endif
+:Gửi vào worker rảnh sớm nhất của server;
+:Ghi DispatchRecord (Q, rủi ro, chờ, đề xuất, chọn);
+stop
+@enduml

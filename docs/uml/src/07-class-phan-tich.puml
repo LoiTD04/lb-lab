@@ -1,0 +1,45 @@
+@startuml 07-class-phan-tich
+!include _style.iuml
+title Biểu đồ lớp phân tích (Boundary – Control – Entity)
+left to right direction
+boundary "Trang Tổng quan" as B0
+boundary "Trang Mô phỏng" as B1
+boundary "Trang So sánh" as B2
+boundary "Trang Thực nghiệm" as B3
+boundary "Trang Lịch sử" as B4
+control "Điều khiển phiên\n(WebSocket)" as C1
+control "Điều khiển thí nghiệm\nbatch" as C2
+control "Điều khiển benchmark" as C3
+control "Điều khiển registry" as C4
+control "Điều khiển lịch sử" as C5
+entity "Phiên mô phỏng\n(SimCore)" as E0
+entity Workload
+entity Checkpoint
+entity CompatRule
+entity BenchmarkResult
+entity Experiment
+entity ExperimentArm
+entity ArmResult
+B0 --> C1
+B1 --> C1
+B2 --> C1
+B2 --> C2
+B3 --> C3
+B3 --> C2
+B3 --> C4
+B4 --> C5
+C1 --> E0
+C1 --> CompatRule
+C1 --> Experiment
+C2 --> Experiment
+C2 --> ExperimentArm
+C2 --> ArmResult
+C2 --> Workload
+C2 --> Checkpoint
+C3 --> BenchmarkResult
+C4 --> Workload
+C4 --> Checkpoint
+C4 --> CompatRule
+C5 --> Experiment
+C5 --> C2
+@enduml

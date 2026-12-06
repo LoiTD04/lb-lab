@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     runs_dir: Path = LAB_ROOT / "runs"
     release: str = "v1.0.0"
     cors_origins: list[str] = ["http://localhost:5173"]
+    warmup: bool = False   # True: biên dịch sẵn kernel numba khi khởi động (bật trong docker-compose)
 
     @property
     def release_dir(self) -> Path:

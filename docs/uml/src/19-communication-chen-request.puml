@@ -1,0 +1,37 @@
+@startuml 19-communication-chen-request
+!include _style.iuml
+title Biểu đồ giao tiếp — chèn request nặng trong phiên đang chạy
+skinparam nodesep 90
+skinparam ranksep 70
+
+actor "Người dùng" as U
+rectangle ":SimulationPage" as P
+rectangle ":useSimSession\n(services/session.ts)" as H
+rectangle ":_handle / _tick_loop\n(api/sessions.py)" as W
+rectangle ":Session" as S
+rectangle ":SimCore" as C
+rectangle ":SessionManager" as M
+
+U --> P : 1
+P --> H : 2
+H --> W : 3
+W --> S : 4, 6
+S --> C : 7
+W --> M : 8
+W ..> H : 5, 9
+H ..> P : 10
+
+legend right
+  |= # |= Thông điệp |
+  | 1 | bấm "+ Request nặng" |
+  | 2 | actions.inject("heavy") |
+  | 3 | WebSocket {type: inject, kind: heavy} |
+  | 4 | Session.inject(): chọn hàm nặng, lấy mẫu demand\nbằng RNG có seed, đưa vào hàng chờ |
+  | 5 | {type: injected, req_ids} |
+  | 6 | tick kế tiếp: advance(thời gian thật × tốc độ) |
+  | 7 | dispatch(request chèn): decide + Runtime Guard |
+  | 8 | publish(snapshot) cho trang Tổng quan |
+  | 9 | {type: tick, sample, snapshot} |
+  | 10 | vẽ animation, nhật ký; nhãn chuyển sang\n"Interactive Simulation" |
+endlegend
+@enduml

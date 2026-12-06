@@ -36,6 +36,7 @@ router = APIRouter(tags=["sessions"])
 
 PROTOCOL = 1
 TICK_S = 0.05            # chu kỳ gửi cập nhật (giây thật)
+MAX_STEP_S = 0.25        # một tick tiến tối đa ngần này giây thật (máy bận thì chậm lại thay vì nhảy cóc)
 SPEED_RANGE = (0.1, 500.0)
 IDLE_TIMEOUT_S = 30 * 60  # đóng phiên khi không có lệnh nào trong 30 phút
 
@@ -122,14 +123,18 @@ async def _send_tick(ws: WebSocket, sid: int, state: dict, batch: dict) -> None:
 
 
 async def _tick_loop(ws: WebSocket, sid: int, state: dict) -> None:
+    last = time.monotonic()
     while True:
         await asyncio.sleep(TICK_S)
-        if time.monotonic() - state["last_cmd"] > IDLE_TIMEOUT_S:
+        now = time.monotonic()
+        # tiến theo thời gian thật đã trôi qua (gồm cả thời gian tính và gửi), để tốc độ ×K đúng là K
+        elapsed, last = min(now - last, MAX_STEP_S), now
+        if now - state["last_cmd"] > IDLE_TIMEOUT_S:
             await ws.close(code=1000, reason="Phiên đã đóng do không hoạt động")
             return
         if not state["playing"]:
             continue
-        batch = state["sess"].advance(TICK_S * state["speed"])
+        batch = state["sess"].advance(elapsed * state["speed"])
         if batch["finished"]:
             state["playing"] = False
         await _send_tick(ws, sid, state, batch)

@@ -1,0 +1,21 @@
+@startuml 01-usecase-tong-quan
+!include _style.iuml
+title Biểu đồ Use Case tổng quan
+left to right direction
+actor "Người dùng\n(giảng viên, sinh viên,\nhội đồng)" as U
+actor "Người quản trị lab" as A
+U <|-- A
+
+rectangle "Interactive Load Balancing Lab" {
+  usecase "UC01 Khai thác kết quả\nthực nghiệm (Benchmark)" as UC01
+  usecase "UC02 Mô phỏng và\nso sánh thuật toán" as UC02
+  usecase "UC03 Quản lý tài nguyên\nthực nghiệm" as UC03
+  usecase "UC04 Quản lý lịch sử\nthí nghiệm" as UC04
+  usecase "Xem tổng quan\ntrạng thái hệ thống" as UC00
+}
+U --> UC00
+U --> UC01
+U --> UC02
+U --> UC04
+A --> UC03
+@enduml

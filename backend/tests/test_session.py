@@ -54,6 +54,11 @@ def test_speed_does_not_change_results():
     while not fast.finished:
         fast.advance(0.05 * 50)     # ×50
     assert log(slow) == log(fast)
+    # server tiến theo thời gian thật đã trôi qua nên mỗi tick dài ngắn khác nhau
+    jitter, rng = Session(cfg(duration_minutes=1.0)), np.random.default_rng(0)
+    while not jitter.finished:
+        jitter.advance(float(rng.uniform(0.001, 0.25)) * 50)
+    assert log(jitter) == log(slow)
 
 
 def test_step_pause_reset():
@@ -175,3 +180,13 @@ def test_websocket_rejects_unsupported(client):
     with client.websocket_connect("/api/ws/session") as ws:
         ws.send_json({"type": "configure", "config": {"policy": "LeastWork", "router": "E", "workload_key": KEY}})
         assert ws.receive_json()["type"] == "error"
+
+
+def test_startup_warmup_compiles(caplog):
+    """Bước làm nóng khi khởi động (bật bằng LAB_WARMUP) chạy hết, không rơi vào nhánh bỏ qua."""
+    import logging
+
+    from app.main import warmup
+    with caplog.at_level(logging.INFO, logger="uvicorn.error"):
+        warmup()
+    assert any("đã biên dịch" in r.getMessage() for r in caplog.records)

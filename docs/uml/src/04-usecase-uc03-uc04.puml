@@ -1,0 +1,27 @@
+@startuml 04-usecase-uc03-uc04
+!include _style.iuml
+title UC03 Quản lý tài nguyên thực nghiệm và UC04 Quản lý lịch sử
+left to right direction
+actor "Người dùng" as U
+actor "Người quản trị lab" as A
+rectangle "UC03 (tab Tài nguyên thực nghiệm)" {
+  usecase "Xem workload, checkpoint,\nma trận tương thích" as C1
+  usecase "Kiểm lại artifact\n(SHA256, nạp lại registry)" as C2
+  usecase "Xem tác vụ đang chạy" as C3
+}
+rectangle "UC04 (trang Lịch sử)" {
+  usecase "Xem danh sách thí nghiệm" as D1
+  usecase "Xem chi tiết\n(cấu hình, lịch can thiệp, kết quả)" as D2
+  usecase "So sánh hai lượt" as D3
+  usecase "Chạy lại và kiểm tái lập" as D4
+  usecase "Xuất CSV / in PDF" as D5
+}
+A --> C1
+A --> C2
+A --> C3
+U --> D1
+D1 <.. D2 : <<extend>>
+D1 <.. D3 : <<extend>>
+D2 <.. D4 : <<extend>>
+D2 <.. D5 : <<extend>>
+@enduml

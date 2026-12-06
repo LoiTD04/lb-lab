@@ -1,0 +1,22 @@
+@startuml 02-usecase-uc01-benchmark
+!include _style.iuml
+title UC01 Khai thác kết quả thực nghiệm
+left to right direction
+actor "Người dùng" as U
+rectangle "Trang Thực nghiệm" {
+  usecase "Xem bảng tổng hợp\ntheo nhóm thí nghiệm" as A1
+  usecase "Lọc theo ngày, seed,\nthuật toán, quan sát" as A2
+  usecase "Xem kết quả từng dòng\n(nguồn CSV gốc)" as A3
+  usecase "Xuất CSV" as A4
+  usecase "Chạy Verified Simulation" as A5
+  usecase "Đối chiếu kernel gốc\nvà số paper" as A6
+  usecase "Tải kết quả từng request" as A7
+}
+U --> A1
+U --> A3
+U --> A5
+A1 <.. A2 : <<extend>>
+A3 <.. A4 : <<extend>>
+A5 ..> A6 : <<include>>
+A5 <.. A7 : <<extend>>
+@enduml

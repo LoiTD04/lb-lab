@@ -1,0 +1,55 @@
+@startuml 14-package
+!include _style.iuml
+title Biểu đồ gói — tổ chức mã nguồn lb-lab
+
+package "frontend (React + TypeScript)" as FE {
+  package "pages" {
+    package "dashboard" as P1 { }
+    package "simulation" as P2 { }
+    package "comparison" as P3 { }
+    package "benchmark" as P4 { }
+    package "history" as P5 { }
+  }
+  package "components" as FC { }
+  package "services" as FS { }
+  package "i18n" as FI { }
+}
+
+package "backend (FastAPI + Python)" as BE {
+  package "app.api" as API { }
+  package "app.session" as SES { }
+  package "app.engine" as ENG { }
+  package "app.registry" as REG { }
+  package "app.models" as MOD { }
+  package "app.core" as CORE { }
+  package "vendor" as VEN { }
+}
+
+package "scripts" as SCR { }
+package "upstream (source nghiên cứu, chỉ đọc)" as UP { }
+package "artifacts v1.0.0 (chỉ đọc)" as ART { }
+
+P1 ..> FS
+P2 ..> FS
+P3 ..> FS
+P4 ..> FS
+P5 ..> FS
+pages ..> FC
+pages ..> FI
+FS ..> API : HTTP / WebSocket
+
+API ..> SES
+API ..> ENG
+API ..> REG
+API ..> MOD
+SES ..> ENG
+ENG ..> REG
+ENG ..> MOD
+ENG ..> VEN
+ENG ..> UP : kernel gốc để đối chiếu
+REG ..> ART
+REG ..> MOD
+MOD ..> CORE
+SCR ..> ENG
+SCR ..> ART : tải, kiểm SHA256
+@enduml

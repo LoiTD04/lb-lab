@@ -1,0 +1,45 @@
+@startuml 17-state
+!include _style.iuml
+title Biểu đồ trạng thái — phiên mô phỏng và lượt chạy batch
+
+state "Phiên mô phỏng (WebSocket)" as S {
+  [*] --> SanSang : configure (cấu hình hợp lệ)
+  state "Sẵn sàng" as SanSang
+  state "Đang chạy" as Chay
+  state "Tạm dừng" as Dung
+  state "Hết đoạn" as Het
+  SanSang --> Chay : play
+  SanSang --> SanSang : step
+  Chay --> Dung : pause
+  Dung --> Chay : play
+  Dung --> Dung : step / inspect
+  Chay --> Het : request cuối hoàn tất
+  SanSang --> Het : run_to_end
+  Dung --> Het : run_to_end
+  Chay --> Het : run_to_end
+  Het --> SanSang : reset
+  Dung --> SanSang : reset
+  SanSang --> SanSang : configure (mở phiên mới)
+  Het --> [*] : đóng trang / rảnh 30 phút
+  Dung --> [*] : đóng trang / rảnh 30 phút
+  --
+  [*] --> Verified
+  state "Verified Simulation" as Verified
+  state "Interactive Simulation" as Interactive
+  Verified --> Interactive : inject / đổi tải ≠ 1 /\nđoạn không bắt đầu từ phút 0
+  Interactive --> Verified : reset (đoạn từ phút 0)
+}
+
+state "Lượt chạy batch (bảng experiments.status)" as B {
+  [*] --> pending : tạo lượt (Verified / So sánh nhanh / Chạy lại)
+  pending --> running : tiến trình nền nhận việc
+  running --> done : xong, lưu arm_results
+  running --> failed : ngoại lệ (ghi job_logs)
+  done --> [*]
+  failed --> [*]
+}
+note bottom of S
+  "save" lưu cấu hình + toàn bộ lịch can thiệp
+  vào experiments (status = done) ở bất kỳ trạng thái nào.
+end note
+@enduml
