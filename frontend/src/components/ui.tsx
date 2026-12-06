@@ -51,18 +51,3 @@ export function Stat({ label, value, hint }: { label: string; value: ReactNode; 
     </div>
   )
 }
-
-export function ComingSoon({ milestone, items }: { milestone: string; items: string[] }) {
-  return (
-    <Card>
-      <p className="text-sm text-muted">
-        {vi.comingSoon} ({milestone}):
-      </p>
-      <ul className="mt-2 list-disc pl-5 text-sm">
-        {items.map((i) => (
-          <li key={i}>{i}</li>
-        ))}
-      </ul>
-    </Card>
-  )
-}

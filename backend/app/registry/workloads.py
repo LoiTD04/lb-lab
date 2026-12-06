@@ -75,6 +75,14 @@ def read(wf: WorkloadFile, bank_names: dict[str, int]) -> WorkloadData:
     return WorkloadData(x, ids, ids.astype(str), None)
 
 
+def slice_indices(x: np.ndarray, start_minute: float = 0., duration_minutes: float | None = None) -> tuple[int, int]:
+    """Chỉ số [lo, hi) của đoạn trace bắt đầu từ phút start_minute, dài duration_minutes (None = đến hết)."""
+    lo = int(np.searchsorted(x[:, 0], x[0, 0] + 60 * start_minute, side="left"))
+    hi = len(x) if duration_minutes is None else int(
+        np.searchsorted(x[:, 0], x[min(lo, len(x) - 1), 0] + 60 * duration_minutes, side="left"))
+    return lo, hi
+
+
 def summarize(data: WorkloadData) -> dict:
     x = data.x
     duration = float(x[-1, 0] - x[0, 0])

@@ -1,7 +1,7 @@
 """Các bảng CSDL (theo docs/design/M0-02-design-lock.md, mục 6)."""
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import JSON, Boolean, DateTime, Double, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
@@ -31,8 +31,8 @@ class Workload(Base):
     window: Mapped[str] = mapped_column(String(32))
     group: Mapped[str] = mapped_column(String(32))              # guard2019 | temporal2019 | reserved2021
     n_requests: Mapped[int] = mapped_column(Integer)
-    duration_s: Mapped[float] = mapped_column(Float)
-    offered_load: Mapped[float] = mapped_column(Float)
+    duration_s: Mapped[float] = mapped_column(Double)
+    offered_load: Mapped[float] = mapped_column(Double)
     path: Mapped[str] = mapped_column(String(512))
     sha256: Mapped[str] = mapped_column(String(64))
     verified: Mapped[bool] = mapped_column(Boolean)
@@ -45,10 +45,10 @@ class Function(Base):
     func_id: Mapped[str] = mapped_column(String(8))
     bank_index: Mapped[int] = mapped_column(Integer)  # vị trí trong demand bank
     complexity: Mapped[str] = mapped_column(String(8))  # light | medium | heavy
-    est_p50: Mapped[float] = mapped_column(Float)
-    est_p99: Mapped[float] = mapped_column(Float)
-    slo: Mapped[float | None] = mapped_column(Float)
-    share: Mapped[float] = mapped_column(Float)  # tỉ trọng xuất hiện trong các workload đánh giá (%)
+    est_p50: Mapped[float] = mapped_column(Double)
+    est_p99: Mapped[float] = mapped_column(Double)
+    slo: Mapped[float | None] = mapped_column(Double)
+    share: Mapped[float] = mapped_column(Double)  # tỉ trọng xuất hiện trong các workload đánh giá (%)
     __table_args__ = (UniqueConstraint("dataset", "func_id"),)
 
 
@@ -104,8 +104,8 @@ class ExperimentArm(Base):
     workload_id: Mapped[int] = mapped_column(ForeignKey("workloads.id"))
     slice_start: Mapped[int] = mapped_column(Integer, default=0)
     slice_end: Mapped[int | None] = mapped_column(Integer)
-    load_scale: Mapped[float] = mapped_column(Float, default=1.0)
-    bias: Mapped[float] = mapped_column(Float, default=1.0)
+    load_scale: Mapped[float] = mapped_column(Double, default=1.0)
+    bias: Mapped[float] = mapped_column(Double, default=1.0)
     experiment: Mapped[Experiment] = relationship(back_populates="arms")
     result: Mapped["ArmResult | None"] = relationship(cascade="all, delete-orphan", uselist=False)
 
@@ -114,10 +114,10 @@ class ExperimentInjection(Base):
     __tablename__ = "experiment_injections"
     id: Mapped[int] = mapped_column(primary_key=True)
     experiment_id: Mapped[int] = mapped_column(ForeignKey("experiments.id"))
-    t_sim: Mapped[float] = mapped_column(Float)
+    t_sim: Mapped[float] = mapped_column(Double)
     func_id: Mapped[str] = mapped_column(String(8))
-    service_demand: Mapped[float] = mapped_column(Float)
-    deadline: Mapped[float] = mapped_column(Float)
+    service_demand: Mapped[float] = mapped_column(Double)
+    deadline: Mapped[float] = mapped_column(Double)
     kind: Mapped[str] = mapped_column(String(16))  # light | medium | heavy | burst | custom
 
 
@@ -127,16 +127,16 @@ class ArmResult(Base):
     arm_id: Mapped[int] = mapped_column(ForeignKey("experiment_arms.id"), unique=True)
     n: Mapped[int] = mapped_column(Integer)
     violations: Mapped[int] = mapped_column(Integer)
-    violation_rate: Mapped[float] = mapped_column(Float)
+    violation_rate: Mapped[float] = mapped_column(Double)
     met_budget: Mapped[bool] = mapped_column(Boolean)
-    mean_ms: Mapped[float] = mapped_column(Float)
-    p95_ms: Mapped[float] = mapped_column(Float)
-    p99_ms: Mapped[float] = mapped_column(Float)
+    mean_ms: Mapped[float] = mapped_column(Double)
+    p95_ms: Mapped[float] = mapped_column(Double)
+    p99_ms: Mapped[float] = mapped_column(Double)
     overrides: Mapped[int] = mapped_column(Integer)
-    override_rate: Mapped[float] = mapped_column(Float)
-    wait_bias_ms: Mapped[float | None] = mapped_column(Float)
-    wait_mae_ms: Mapped[float | None] = mapped_column(Float)
-    runtime_s: Mapped[float] = mapped_column(Float)
+    override_rate: Mapped[float] = mapped_column(Double)
+    wait_bias_ms: Mapped[float | None] = mapped_column(Double)
+    wait_mae_ms: Mapped[float | None] = mapped_column(Double)
+    runtime_s: Mapped[float] = mapped_column(Double)
     ref_delta: Mapped[dict | None] = mapped_column(JSON)
     log_path: Mapped[str | None] = mapped_column(String(512))
 

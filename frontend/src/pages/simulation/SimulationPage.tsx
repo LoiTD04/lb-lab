@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { AXIS, Chart } from '../../components/Chart'
 import { Card, ModeBadge, PageHeader, Stat } from '../../components/ui'
 import { vi } from '../../i18n/vi'
@@ -61,7 +62,7 @@ export function SimulationPage() {
           <Card>{session.status === 'error' || session.status === 'closed' ? 'Mất kết nối tới máy chủ mô phỏng.' : 'Đang mở phiên mô phỏng...'}</Card>
         ) : (
           <>
-            <Controls session={session} />
+            <Controls session={session} extra={<SaveButton session={session} />} />
             <div className="grid grid-cols-[1fr_340px] gap-5">
               <Card>
                 <Topology info={info} snapshot={snapshot} session={session} />
@@ -120,7 +121,7 @@ function ModeNotice({ session }: { session: SimSession }) {
   )
 }
 
-function Controls({ session }: { session: SimSession }) {
+export function Controls({ session, extra }: { session: SimSession; extra?: React.ReactNode }) {
   const { snapshot, info, playing, finished, actions } = session
   const [speedIdx, setSpeedIdx] = useState(3)
   // phiên mới bắt đầu với tốc độ ×1 ở server: gửi lại tốc độ đang chọn
@@ -181,6 +182,7 @@ function Controls({ session }: { session: SimSession }) {
           ))}
         </div>
 
+        {extra}
         <div className="ml-auto text-right text-xs text-muted tabular-nums">
           <div>
             t = {fmtTime(snapshot.t)} / {fmtTime(duration)}
@@ -196,7 +198,7 @@ function Controls({ session }: { session: SimSession }) {
   )
 }
 
-function InjectPanel({ session }: { session: SimSession }) {
+export function InjectPanel({ session, note }: { session: SimSession; note?: string }) {
   const { info, actions } = session
   const [func, setFunc] = useState('')
   const [factor, setFactor] = useState(1)
@@ -219,7 +221,8 @@ function InjectPanel({ session }: { session: SimSession }) {
         ))}
       </div>
       <p className="mt-2 text-xs text-muted">
-        Chọn ngẫu nhiên một hàm trong nhóm theo tỉ trọng xuất hiện trong trace; service demand lấy mẫu từ phân phối thực nghiệm của hàm.
+        {note ??
+          'Chọn ngẫu nhiên một hàm trong nhóm theo tỉ trọng xuất hiện trong trace; service demand lấy mẫu từ phân phối thực nghiệm của hàm.'}
       </p>
       <details className="mt-3 text-sm">
         <summary className="cursor-pointer text-xs font-medium text-muted">Nâng cao</summary>
@@ -324,11 +327,11 @@ function ViolationChart({ session }: { session: SimSession }) {
   return <Chart option={option} height={220} />
 }
 
-function DecisionLog({ session }: { session: SimSession }) {
+export function DecisionLog({ session, title = 'Nhật ký quyết định (mẫu)' }: { session: SimSession; title?: string }) {
   const { log, snapshot, actions, inspected } = session
   const names = ['A', 'B', 'C']
   return (
-    <Card title="Nhật ký quyết định (mẫu)">
+    <Card title={title}>
       {!log.length ? (
         <p className="text-sm text-muted">Bấm Chạy hoặc Từng bước để bắt đầu.</p>
       ) : (
@@ -382,7 +385,7 @@ function DecisionLog({ session }: { session: SimSession }) {
   )
 }
 
-function Btn({ children, onClick, primary, disabled, title }: { children: React.ReactNode; onClick: () => void; primary?: boolean; disabled?: boolean; title?: string }) {
+export function Btn({ children, onClick, primary, disabled, title }: { children: React.ReactNode; onClick: () => void; primary?: boolean; disabled?: boolean; title?: string }) {
   return (
     <button
       onClick={onClick}
@@ -399,6 +402,23 @@ function Btn({ children, onClick, primary, disabled, title }: { children: React.
 
 function Empty() {
   return <div className="flex h-[220px] items-center justify-center text-sm text-muted">Chưa có dữ liệu</div>
+}
+
+/** Lưu trạng thái phiên hiện tại (cấu hình + lịch can thiệp + kết quả) vào Lịch sử. */
+export function SaveButton({ session }: { session: SimSession }) {
+  const done = session.snapshot ? session.snapshot.completed > 0 : false
+  return (
+    <span className="flex items-center gap-2">
+      <Btn onClick={() => session.actions.save()} disabled={!done || session.saving} title={done ? 'Lưu cấu hình, lịch can thiệp và kết quả hiện tại' : 'Chưa có request nào hoàn tất'}>
+        {session.saving ? 'Đang lưu...' : 'Lưu vào Lịch sử'}
+      </Btn>
+      {session.saved && (
+        <Link to={`/history/${session.saved}`} className="text-xs text-brand hover:underline">
+          Đã lưu #{session.saved}
+        </Link>
+      )}
+    </span>
+  )
 }
 
 export function fmtTime(s: number) {

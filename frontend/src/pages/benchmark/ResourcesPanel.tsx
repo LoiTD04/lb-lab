@@ -1,7 +1,8 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { Card, Stat } from '../../components/ui'
 import { vi } from '../../i18n/vi'
-import { api } from '../../services/api'
+import { api, labApi } from '../../services/api'
 import { FAMILY_LABEL, GROUP_LABEL } from './labels'
 
 export function ResourcesPanel() {
@@ -37,6 +38,8 @@ export function ResourcesPanel() {
           hint={`trên ${compat.data.length} cấu hình hỗ trợ`}
         />
       </div>
+
+      <Admin />
 
       <Card title="Workload">
         <table className="w-full text-sm">
@@ -133,5 +136,55 @@ export function ResourcesPanel() {
         </table>
       </Card>
     </div>
+  )
+}
+
+/** Quản trị: kiểm lại checksum artifact, xem các tác vụ đang chạy. */
+function Admin() {
+  const qc = useQueryClient()
+  const sync = useMutation({
+    mutationFn: labApi.syncArtifacts,
+    onSuccess: () => qc.invalidateQueries(),
+  })
+  const tasks = useQuery({
+    queryKey: ['experiments', 'tasks'],
+    queryFn: () => labApi.experiments(undefined, undefined, 50),
+    refetchInterval: 2000,
+    select: (list) => list.filter((e) => e.status === 'pending' || e.status === 'running'),
+  })
+  return (
+    <Card title="Quản trị">
+      <div className="flex flex-wrap items-start gap-6">
+        <div className="flex flex-col gap-2">
+          <button
+            onClick={() => sync.mutate()}
+            disabled={sync.isPending}
+            className="w-fit rounded-md border border-line px-3 py-1.5 text-sm hover:border-brand disabled:opacity-50"
+          >
+            {sync.isPending ? 'Đang kiểm (khoảng 1 phút)...' : 'Kiểm lại artifact'}
+          </button>
+          <p className="max-w-sm text-xs text-muted">Tính lại SHA256 của mọi file trong release, nạp lại workload, checkpoint, ma trận tương thích và bảng benchmark.</p>
+          {sync.isSuccess && <p className="text-xs text-ok">✓ Đã kiểm xong.</p>}
+          {sync.isError && <p className="text-xs text-bad">{(sync.error as Error).message}</p>}
+        </div>
+        <div className="min-w-64 flex-1">
+          <div className="mb-1 text-xs font-medium text-muted">Tác vụ đang chạy</div>
+          {!tasks.data?.length ? (
+            <p className="text-sm text-muted">Không có.</p>
+          ) : (
+            <ul className="text-sm">
+              {tasks.data.map((e) => (
+                <li key={e.id}>
+                  <Link to={`/history/${e.id}`} className="text-brand hover:underline">
+                    #{e.id} {e.title}
+                  </Link>{' '}
+                  <span className="text-xs text-warn">{e.status === 'running' ? 'đang chạy' : 'đang chờ'}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </Card>
   )
 }

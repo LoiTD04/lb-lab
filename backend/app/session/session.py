@@ -5,7 +5,9 @@ không đổi thứ tự hay kết quả (có test). Request chèn vào lấy m�
 nên phát lại cùng lịch chèn thì ra cùng kết quả.
 Quy tắc chèn và co giãn tải: docs/design/M0-02-design-lock.md, mục 2 và 3.
 """
+import hashlib
 import heapq
+import math
 from collections import OrderedDict
 from dataclasses import asdict, dataclass, field
 
@@ -14,6 +16,7 @@ import numpy as np
 from app.engine import verified
 from app.engine.policies import POLICIES, Observers
 from app.engine.simcore import DispatchRecord, Request, SimCore
+from app.registry import workloads
 
 INJECT_ID0 = 10_000_000          # id của request chèn vào bắt đầu từ đây, tránh trùng id trace
 BURST_SIZE = 20
@@ -66,10 +69,7 @@ class Session:
         self.model = verified._model(cfg.family, cfg.seed) if spec.uses_model else None
         self.bank = verified._bank(wf.dataset)
         x = data.x
-        t_first = x[0, 0]
-        lo = int(np.searchsorted(x[:, 0], t_first + 60 * cfg.start_minute, side="left"))
-        hi = len(x) if cfg.duration_minutes is None else int(
-            np.searchsorted(x[:, 0], x[lo, 0] + 60 * cfg.duration_minutes, side="left"))
+        lo, hi = workloads.slice_indices(x, cfg.start_minute, cfg.duration_minutes)
         if hi <= lo:
             raise verified.ConfigError("Đoạn trace rỗng")
         self.x, self.ids = x[lo:hi], data.ids[lo:hi]
@@ -115,6 +115,7 @@ class Session:
         self.records: OrderedDict[int, DispatchRecord] = OrderedDict()
         self.misses = 0
         self.ever_scaled = False
+        self.commands: list[dict] = []   # nhật ký can thiệp (thời gian tương đối), dùng để lưu và phát lại
 
     @property
     def t0(self) -> float:
@@ -164,7 +165,10 @@ class Session:
 
     def advance(self, dt: float) -> dict:
         """Tăng đồng hồ mô phỏng dt giây; định tuyến mọi request đến trong khoảng đó."""
-        target = self.t + dt
+        return self.advance_until(self.t + dt)
+
+    def advance_until(self, target: float) -> dict:
+        """Chạy tới mốc thời gian mô phỏng tuyệt đối target."""
         dispatched = []
         while (nxt := self._next()) is not None and nxt[0] <= target:
             dispatched.append(self._dispatch_next(nxt[1]))
@@ -204,8 +208,16 @@ class Session:
         self.load_scale = k
         if k != 1.0:
             self.ever_scaled = True
+        self.commands.append({"t": self.t - self.t0, "t_abs": self.t, "type": "load_scale", "value": k})
 
     def inject(self, kind: str, func_id: str | None = None, deadline_factor: float = 1.0) -> Injection:
+        inj, reqs = self.make_injection(kind, func_id, deadline_factor)
+        self.push(inj, reqs)
+        return inj
+
+    def make_injection(self, kind: str, func_id: str | None = None,
+                       deadline_factor: float = 1.0) -> tuple[Injection, list[Request]]:
+        """Lấy mẫu request chèn vào (hàm, service demand) bằng RNG của phiên; chưa đưa vào phiên."""
         if deadline_factor not in DEADLINE_FACTORS:
             raise ValueError(f"Hệ số deadline phải thuộc {DEADLINE_FACTORS}")
         if kind == "function":
@@ -221,17 +233,61 @@ class Session:
         else:
             raise ValueError(f"Loại request không hợp lệ: {kind}")
         inj = Injection(self.t, kind, func_id, deadline_factor)
+        reqs = []
         for f, t in zip(picks, times):
             lo, hi = self.bank["offsets"][f.group], self.bank["offsets"][f.group + 1]
             demand = float(self.bank["bank"][self.rng.integers(lo, hi)])
             rid = self._next_inject
             self._next_inject += 1
-            req = Request(rid, float(t), f.func_id, f.group, f.est_p50, f.est_p99, demand,
-                          f.deadline * deadline_factor, f.complexity, "injected")
-            heapq.heappush(self._pending, (req.arrival, rid, req))
+            reqs.append(Request(rid, float(t), f.func_id, f.group, f.est_p50, f.est_p99, demand,
+                                float(f.deadline * deadline_factor), f.complexity, "injected"))
             inj.req_ids.append(rid)
+        return inj, reqs
+
+    def push(self, inj: Injection, reqs: list[Request]) -> None:
+        """Đưa các request đã lấy mẫu vào phiên (So sánh trực quan đưa cùng request vào cả hai bên)."""
+        for r in reqs:
+            heapq.heappush(self._pending, (r.arrival, r.req_id, r))
+        self._next_inject = max(self._next_inject, max((r.req_id for r in reqs), default=0) + 1)
         self.injections.append(inj)
-        return inj
+        t0 = self.t0
+        self.commands.append({"t": inj.t - t0, "t_abs": inj.t, "type": "inject", "kind": inj.kind,
+                              "func_id": inj.func_id,
+                              "deadline_factor": inj.deadline_factor,
+                              "requests": [{"id": r.req_id, "arrival": r.arrival - t0, "arrival_abs": r.arrival,
+                                            "func_id": r.func_id,
+                                            "group": r.group, "est_p50": float(r.est_p50),
+                                            "est_p99": float(r.est_p99), "demand": r.demand,
+                                            "deadline": r.deadline, "complexity": r.complexity}
+                                           for r in reqs]})
+
+    def apply_command(self, cmd: dict) -> None:
+        """Phát lại một lệnh đã ghi: đổi tải, hoặc đưa đúng các request đã lấy mẫu (không lấy mẫu lại)."""
+        if cmd["type"] == "load_scale":
+            self.set_load_scale(cmd["value"])
+            return
+        t0 = self.t0
+        inj = Injection(cmd["t_abs"], cmd["kind"], cmd.get("func_id"), cmd["deadline_factor"])
+        reqs = [Request(q["id"], q["arrival_abs"], q["func_id"], q["group"], q["est_p50"], q["est_p99"],
+                        q["demand"], q["deadline"], q["complexity"], "injected") for q in cmd["requests"]]
+        inj.req_ids = [r.req_id for r in reqs]
+        self.push(inj, reqs)
+
+    def result(self) -> dict:
+        """Chỉ số tại thời điểm hiện tại, trên các request đã hoàn tất."""
+        # sắp xếp để digest không phụ thuộc thứ tự hoàn tất của các sự kiện trùng thời điểm
+        lat = np.sort(self.core.latencies)
+        n = len(lat)
+        return {"dispatched": self.core.n, "completed": n, "violations": int(self.core.missed),
+                "violation_rate": self.core.missed / n if n else None,
+                # fsum: tổng làm tròn chính xác, không phụ thuộc thứ tự cộng hay cách numpy chia khối SIMD
+                "mean_ms": math.fsum(lat.tolist()) / n * 1000 if n else None,
+                "p95_ms": float(np.quantile(lat, .95) * 1000) if n else None,
+                "p99_ms": float(np.quantile(lat, .99) * 1000) if n else None,
+                "overrides": int(self.core.overrides),
+                "override_rate": self.core.overrides / self.core.n if self.core.n else None,
+                "t": self.t - self.t0,
+                "latency_digest": hashlib.sha256(lat.tobytes()).hexdigest()[:16]}
 
     def _pick(self, complexity: str) -> FunctionInfo:
         """Chọn hàm trong nhóm theo tỉ trọng xuất hiện trong đoạn trace."""
@@ -301,3 +357,17 @@ class Session:
             "burst_size": BURST_SIZE,
         }
 
+
+def replay(cfg: SessionConfig, commands: list[dict], until_abs: float, finished: bool = False) -> Session:
+    """Tái lập một phiên đã lưu: cùng cấu hình, cùng lệnh tại đúng mốc thời gian tuyệt đối, dừng ở until_abs.
+    finished: phiên gốc đã chạy hết (mọi request đã xong), nên xả hết sự kiện như run_to_end."""
+    s = Session(cfg)
+    for cmd in commands:  # đã theo thứ tự thời gian lúc ghi
+        if cmd["t_abs"] > s.t:
+            s.advance_until(cmd["t_abs"])
+        s.apply_command(cmd)
+    if finished:
+        s.run_to_end()
+    elif until_abs > s.t:
+        s.advance_until(until_abs)
+    return s

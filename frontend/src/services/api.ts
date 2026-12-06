@@ -123,11 +123,43 @@ export interface PaperMetric {
   rel: number
 }
 
+export interface OverrideAnalysis {
+  total: number
+  rate: number
+  from_server: number[]
+  to_server: number[]
+  saves: number
+  losses: number
+  override_missed: number
+  timeline: { t: number[]; override_rate: number[]; violation_rate: number[]; requests: number[] }
+  proposal_risk_hist: { bins: number[]; override: number[]; keep: number[] }
+}
+
+export interface ArmAnalysis {
+  cdf: { p: number[]; ms: number[] }
+  overrides: OverrideAnalysis
+}
+
+export interface SavedSession {
+  config: import('./session').SessionConfig & { rng_seed: number }
+  commands: { t: number; type: 'inject' | 'load_scale'; kind?: string; value?: number; requests?: unknown[] }[]
+  until_abs: number
+  finished: boolean
+  mode: string
+}
+
 export interface ArmCheck {
   level: 'V' | 'S'
-  kernel: { status: 'identical' | 'mismatch' | 'no_kernel'; mismatched_requests: number | null }
-  paper: { metrics: Record<string, PaperMetric>; exact: boolean; within_tolerance: boolean; note: string | null } | null
-  paper_source: string | null
+  kernel?: { status: 'identical' | 'mismatch' | 'no_kernel'; mismatched_requests: number | null }
+  paper?: { metrics: Record<string, PaperMetric>; exact: boolean; within_tolerance: boolean; note: string | null } | null
+  paper_source?: string | null
+  full?: boolean
+  analysis?: ArmAnalysis
+  session?: SavedSession
+  summary?: Record<string, number | null>
+  rerun_of?: number
+  rerun_of_experiment?: number
+  identical?: boolean
 }
 
 export interface ArmOut {
@@ -140,6 +172,9 @@ export interface ArmOut {
   observer_guard: string
   workload_key: string | null
   workload_group: string | null
+  slice_start: number
+  slice_end: number | null
+  load_scale: number
   result: {
     n: number
     violations: number
@@ -153,6 +188,8 @@ export interface ArmOut {
     wait_bias_ms: number | null
     wait_mae_ms: number | null
     runtime_s: number
+    has_log: boolean
+    live: boolean
     check: ArmCheck
   } | null
 }
@@ -167,6 +204,7 @@ export interface ExperimentOut {
   created_at: string
   finished_at: string | null
   arms: ArmOut[]
+  injections: number
   logs?: { ts: string; level: string; message: string }[]
 }
 
@@ -177,6 +215,23 @@ export interface VerifiedRunIn {
   router: string
   guard: string
   workload_key: string
+}
+
+export interface FastArmIn {
+  label: string
+  policy: string
+  family: string
+  seed: number | null
+  router: string
+  guard: string
+}
+
+export interface FastRunIn {
+  workload_key: string
+  arms: FastArmIn[]
+  start_minute: number
+  duration_minutes: number | null
+  title?: string
 }
 
 async function post<T>(path: string, body: unknown): Promise<T> {
@@ -206,9 +261,14 @@ export const labApi = {
   benchmarkExportUrl: (f: BenchmarkFilter) => `/api/benchmark/export.csv?${new URLSearchParams(clean(f))}`,
   policies: () => get<PolicyInfo[]>('/policies'),
   createVerified: (body: VerifiedRunIn) => post<{ id: number; status: string }>('/verified/runs', body),
-  experiments: (mode?: string) => get<ExperimentOut[]>('/experiments', mode ? { mode } : undefined),
+  experiments: (mode?: string, kind?: string, limit?: number) =>
+    get<ExperimentOut[]>('/experiments', clean({ mode, kind, limit: limit?.toString() })),
   experiment: (id: number) => get<ExperimentOut>(`/experiments/${id}`),
   requestsCsvUrl: (expId: number, armId: number) => `/api/experiments/${expId}/arms/${armId}/requests.csv`,
+  summaryCsvUrl: (expId: number) => `/api/experiments/${expId}/summary.csv`,
+  createFast: (body: FastRunIn) => post<{ id: number; status: string }>('/compare/fast', body),
+  rerun: (expId: number) => post<{ id: number; status: string }>(`/experiments/${expId}/rerun`, {}),
+  syncArtifacts: () => post<Record<string, unknown>>('/artifacts/sync', {}),
 }
 
 // ---------- Phiên tương tác (cho trang Tổng quan) ----------

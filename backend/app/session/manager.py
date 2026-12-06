@@ -4,7 +4,9 @@ import threading
 import time
 from dataclasses import asdict
 
-from app.session.session import Session, SessionConfig
+from typing import Callable
+
+from app.session.session import Session
 
 MAX_SESSIONS = 8
 
@@ -16,23 +18,24 @@ class TooManySessions(RuntimeError):
 class SessionManager:
     def __init__(self, limit: int = MAX_SESSIONS):
         self.limit = limit
-        self._sessions: dict[int, Session] = {}
+        self._sessions: dict[int, object] = {}
         self._ids = itertools.count(1)
         self._lock = threading.Lock()
         self.latest: dict | None = None
 
-    def open(self, cfg: SessionConfig) -> tuple[int, Session]:
+    def open(self, build: Callable[[], object]) -> tuple[int, object]:
+        """build() dựng phiên (Session hoặc CompareSession); chạy ngoài khóa vì nạp dữ liệu lâu."""
         with self._lock:
             if len(self._sessions) >= self.limit:
                 raise TooManySessions(f"Đã đủ {self.limit} phiên đang mở, hãy đóng bớt tab mô phỏng")
-        s = Session(cfg)  # nạp dữ liệu ngoài khóa
+        s = build()
         with self._lock:
             sid = next(self._ids)
             self._sessions[sid] = s
         return sid, s
 
-    def replace(self, sid: int, cfg: SessionConfig) -> Session:
-        s = Session(cfg)
+    def replace(self, sid: int, build: Callable[[], object]) -> object:
+        s = build()
         with self._lock:
             self._sessions[sid] = s
         return s

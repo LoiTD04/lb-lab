@@ -12,7 +12,7 @@ export function DashboardPage() {
   const artifacts = useQuery({ queryKey: ['artifacts'], queryFn: api.artifacts })
   const workloads = useQuery({ queryKey: ['workloads'], queryFn: () => api.workloads() })
   const checkpoints = useQuery({ queryKey: ['checkpoints'], queryFn: api.checkpoints })
-  const experiments = useQuery({ queryKey: ['experiments', 'verified'], queryFn: () => labApi.experiments('verified') })
+  const experiments = useQuery({ queryKey: ['experiments', 'recent'], queryFn: () => labApi.experiments(undefined, undefined, 6) })
   const l = latest.data?.latest
   const snap = l?.snapshot
 
@@ -104,7 +104,7 @@ export function DashboardPage() {
               <Stat label="Checkpoint" value={checkpoints.data?.length ?? '…'} />
             </div>
           </Card>
-          <Card title="Verified Simulation gần đây">
+          <Card title="Lượt chạy gần đây">
             {experiments.isLoading ? (
               <p className="text-sm text-muted">Đang tải...</p>
             ) : experiments.isError ? (
@@ -117,11 +117,11 @@ export function DashboardPage() {
                   const r = e.arms[0]?.result
                   return (
                     <li key={e.id} className="flex justify-between gap-2">
-                      <Link to={`/benchmark?tab=verified&run=${e.id}`} className="truncate text-brand hover:underline">
+                      <Link to={`/history/${e.id}`} className="truncate text-brand hover:underline">
                         #{e.id} {e.title}
                       </Link>
                       <span className="shrink-0 text-xs text-muted tabular-nums">
-                        {r ? `${pct(r.violation_rate)} · ${r.check.kernel.status === 'identical' ? 'trùng kernel gốc' : r.check.kernel.status}` : e.status}
+                        {r ? `${pct(r.violation_rate)} · ${r.check.kernel?.status === 'identical' ? 'trùng kernel gốc' : r.live ? 'phiên tương tác' : e.kind === 'fast' ? `${e.arms.length} arm` : (r.check.kernel?.status ?? '')}` : e.status}
                       </span>
                     </li>
                   )

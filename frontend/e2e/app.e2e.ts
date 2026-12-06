@@ -9,7 +9,7 @@ test('Mô phỏng: từng bước, Decision Inspector, chạy, chèn request', a
 
   // từng bước: đúng 1 request được định tuyến
   await page.getByRole('button', { name: 'Từng bước' }).click()
-  await expect(page.getByText(/Request 1\//)).toBeVisible()
+  await expect(page.getByText(/Request 1\//)).toBeVisible({ timeout: 30_000 }) // lần đầu numba biên dịch kernel
   await page.locator('table tbody tr').filter({ hasText: /^0/ }).first().click()
   await expect(page.getByText('Decision Inspector · request #0')).toBeVisible()
   await expect(page.getByText('Q-value')).toBeVisible()
@@ -74,4 +74,59 @@ test('Thực nghiệm: Benchmark Explorer và Verified Simulation', async ({ pag
   await expect(page.getByText('40/40 dòng', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: 'Verified Simulation' }).click()
   await expect(page.getByText('Cấu hình', { exact: true })).toBeVisible()
+})
+
+test('So sánh nhanh: preset Guard override, bảng có cột Paper, phân tích override', async ({ page }) => {
+  test.setTimeout(240_000)
+  await page.goto('/comparison?tab=fast')
+  await page.getByRole('button', { name: 'Guard override' }).click()
+  await page.getByLabel('Độ dài (phút)').selectOption('20')
+  await page.getByRole('button', { name: 'Chạy so sánh' }).click()
+  await expect(page.getByText('Bảng tổng hợp')).toBeVisible({ timeout: 180_000 })
+  await expect(page.locator('table tbody tr')).toHaveCount(4)
+  await expect(page.getByText('một đoạn').first()).toBeVisible() // đoạn 20 phút: không so số paper
+  await expect(page.getByText('Phân tích Guard override')).toBeVisible()
+  await expect(page.getByText('Cứu được')).toBeVisible()
+  await page.setViewportSize({ width: 1440, height: 2700 }) // nội dung cuộn trong <main>: nới khung để chụp đủ
+  await page.waitForTimeout(800)
+  await page.screenshot({ path: `${SHOTS}/comparison-fast.png` })
+})
+
+test('So sánh trực quan: hai phiên cùng luồng vào, chèn request, lưu, chạy lại trùng', async ({ page }) => {
+  test.setTimeout(180_000)
+  await page.goto('/comparison?tab=visual')
+  await page.getByRole('button', { name: 'Oracle ↔ Estimated' }).click()
+  await expect(page.locator('svg text').filter({ hasText: 'Load Balancer' })).toHaveCount(2, { timeout: 30_000 })
+  await page.getByLabel('Tốc độ hiển thị').fill('7')
+  await page.getByRole('button', { name: '▶ Chạy' }).click()
+  await page.waitForTimeout(2000)
+  await page.getByRole('button', { name: '+ Burst 20' }).click()
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: `${SHOTS}/comparison-visual.png`, fullPage: true })
+  await page.getByRole('button', { name: 'Chạy đến hết' }).click()
+  await expect(page.getByText('Đã chạy hết đoạn')).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByText('Chỉ số hai bên', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: 'Lưu vào Lịch sử' }).click()
+  const saved = page.getByRole('link', { name: /Đã lưu #\d+/ })
+  await expect(saved).toBeVisible({ timeout: 20_000 })
+  await saved.click()
+  await expect(page.getByText('So sánh trực quan ·', { exact: false })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Lịch can thiệp/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Chạy lại' }).click()
+  await expect(page.getByText('✓ Trùng tuyệt đối')).toBeVisible({ timeout: 90_000 })
+  await page.screenshot({ path: `${SHOTS}/history-rerun.png`, fullPage: true })
+})
+
+test('Lịch sử: danh sách, so sánh hai lượt, bản in', async ({ page }) => {
+  await page.goto('/history')
+  await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 20_000 })
+  const boxes = page.locator('table tbody input[type=checkbox]:not([disabled])')
+  await boxes.nth(0).check()
+  await boxes.nth(1).check()
+  await expect(page.getByText(/So sánh lượt #\d+ và #\d+/)).toBeVisible()
+  await page.screenshot({ path: `${SHOTS}/history.png`, fullPage: true })
+  const href = await page.locator('table tbody a').first().getAttribute('href')
+  await page.goto(`${href}/print`)
+  await expect(page.getByRole('heading', { name: 'Kết quả' })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('button', { name: 'In / lưu PDF' })).toBeVisible()
 })

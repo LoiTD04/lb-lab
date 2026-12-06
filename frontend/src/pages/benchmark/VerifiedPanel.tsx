@@ -129,14 +129,16 @@ function RunForm({ rules, workloads, onCreated }: {
 function History({ selectedId, onSelect }: { selectedId: number | null; onSelect: (id: number) => void }) {
   const list = useQuery({
     queryKey: ['experiments', 'verified'],
-    queryFn: () => labApi.experiments('verified'),
+    queryFn: () => labApi.experiments('verified', 'session'),
     refetchInterval: (q) => (q.state.data?.some((e) => e.status === 'pending' || e.status === 'running') ? 1000 : false),
   })
-  if (!list.data?.length) return null
+  // chỉ các lượt Verified chạy batch (phiên tương tác lưu lại không có đối chiếu kernel, xem ở Lịch sử)
+  const runs = list.data?.filter((e) => e.arms.every((a) => !a.result || a.result.check.kernel))
+  if (!runs?.length) return null
   return (
     <Card title="Các lượt chạy">
       <ul className="flex max-h-80 flex-col gap-1 overflow-y-auto text-sm">
-        {list.data.map((e) => (
+        {runs.map((e) => (
           <li key={e.id}>
             <button
               onClick={() => onSelect(e.id)}
@@ -154,7 +156,7 @@ function History({ selectedId, onSelect }: { selectedId: number | null; onSelect
   )
 }
 
-function StatusBadge({ e }: { e: ExperimentOut }) {
+export function StatusBadge({ e }: { e: ExperimentOut }) {
   const map = { pending: ['Chờ', 'text-muted'], running: ['Đang chạy', 'text-warn'], done: ['Xong', 'text-ok'], failed: ['Lỗi', 'text-bad'] } as const
   const [label, cls] = map[e.status]
   return <span className={`ml-2 shrink-0 text-xs ${cls}`}>{label}</span>
@@ -179,10 +181,11 @@ function ExperimentView({ id }: { id: number }) {
   )
 }
 
-function ArmView({ expId, arm }: { expId: number; arm: ArmOut }) {
+export function ArmView({ expId, arm }: { expId: number; arm: ArmOut }) {
   const r = arm.result
   if (!r) return null
   const c = r.check
+  const kernel = c.kernel ?? { status: 'no_kernel' as const, mismatched_requests: null }
   return (
     <>
       <Card title={`${arm.policy} · ${FAMILY_LABEL[arm.family]}${arm.seed ? ` seed ${arm.seed}` : ''} · ${arm.observer_router}/${arm.observer_guard} · ${arm.workload_key}`}>
@@ -192,22 +195,26 @@ function ArmView({ expId, arm }: { expId: number; arm: ArmOut }) {
           <Stat label="Override" value={pct(r.override_rate, 2)} hint={`${r.overrides.toLocaleString('vi-VN')} lần`} />
           <Stat label="Request" value={r.n.toLocaleString('vi-VN')} hint={`SimCore chạy ${r.runtime_s.toFixed(2)} s`} />
         </div>
-        <a href={labApi.requestsCsvUrl(expId, arm.id)} className="mt-3 inline-block text-sm text-brand hover:underline">
-          Tải kết quả từng request (CSV)
-        </a>
+        {r.has_log && (
+          <a href={labApi.requestsCsvUrl(expId, arm.id)} className="mt-3 inline-block text-sm text-brand hover:underline">
+            Tải kết quả từng request (CSV)
+          </a>
+        )}
       </Card>
 
       <Card title="Đối chiếu">
         <div className="flex flex-col gap-2 text-sm">
           <CheckLine
-            ok={c.kernel.status === 'identical'}
-            na={c.kernel.status === 'no_kernel'}
+            ok={kernel.status === 'identical'}
+            na={kernel.status === 'no_kernel'}
             text={
-              c.kernel.status === 'identical'
+              kernel.status === 'identical'
                 ? `Trùng tuyệt đối với kernel gốc chạy trên cùng máy (${r.n.toLocaleString('vi-VN')}/${r.n.toLocaleString('vi-VN')} request).`
-                : c.kernel.status === 'no_kernel'
-                  ? 'Source không có kernel cho thuật toán này (Round Robin là baseline bổ sung của demo).'
-                  : `Lệch với kernel gốc ở ${c.kernel.mismatched_requests} request.`
+                : c.session
+                  ? 'Phiên tương tác lưu lại: tái lập bằng cách phát lại đúng lịch can thiệp (nút Chạy lại ở Lịch sử).'
+                  : kernel.status === 'no_kernel'
+                    ? 'Source không có kernel cho thuật toán này (Round Robin là baseline bổ sung của demo).'
+                    : `Lệch với kernel gốc ở ${kernel.mismatched_requests} request.`
             }
           />
           <CheckLine
@@ -216,7 +223,11 @@ function ArmView({ expId, arm }: { expId: number; arm: ArmOut }) {
             warn={!!c.paper && !c.paper.exact}
             text={
               !c.paper
-                ? 'Cấu hình mức S: paper không có số từng dòng để so.'
+                ? c.level === 'V' && c.full === false
+                  ? 'Chỉ chạy một đoạn của workload: số paper tính trên nguyên workload nên không so từng dòng.'
+                  : c.session
+                    ? 'Phiên tương tác: không đối chiếu với số paper.'
+                    : 'Cấu hình mức S: paper không có số từng dòng để so.'
                 : c.paper.exact
                   ? `Trùng số tham chiếu của paper (${c.paper_source}). Chênh lệch còn lại ≤ 1e-9 là do làm tròn khi ghi CSV.`
                   : `Lệch nhỏ so với số paper (${c.paper_source}). ${c.paper.note ?? ''}`
