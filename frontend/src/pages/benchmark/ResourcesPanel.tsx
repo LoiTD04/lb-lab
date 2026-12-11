@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { experimentLabel } from '../../i18n/experiment'
 import { Link } from 'react-router-dom'
 import { Card, Stat, TableScroll } from '../../components/ui'
@@ -40,7 +41,7 @@ export function ResourcesPanel() {
         />
       </div>
 
-      <Admin />
+      <ResourceTools />
 
       <Card title="Tải đầu vào">
         <TableScroll label="Danh mục tải đầu vào" min="32rem">
@@ -146,9 +147,9 @@ export function ResourcesPanel() {
   )
 }
 
-/** Quản trị: kiểm lại checksum artifact, xem các tác vụ đang chạy. */
-function Admin() {
+function ResourceTools() {
   const qc = useQueryClient()
+  const [isOpen, setIsOpen] = useState(false)
   const sync = useMutation({
     mutationFn: labApi.syncArtifacts,
     onSuccess: () => qc.invalidateQueries(),
@@ -156,12 +157,14 @@ function Admin() {
   const tasks = useQuery({
     queryKey: ['experiments', 'tasks'],
     queryFn: () => labApi.experiments(undefined, undefined, 50),
+    enabled: isOpen,
     refetchInterval: 2000,
     select: (list) => list.filter((e) => e.status === 'pending' || e.status === 'running'),
   })
   return (
-    <Card title="Quản trị">
-      <div className="flex flex-wrap items-start gap-6">
+    <details className="lab-card" onToggle={(e) => setIsOpen(e.currentTarget.open)}>
+      <summary className="text-sm font-semibold text-brand">Công cụ nâng cao</summary>
+      <div className="mt-4 flex flex-wrap items-start gap-6 border-t border-line pt-4">
         <div className="flex flex-col gap-2">
           <button
             onClick={() => sync.mutate()}
@@ -176,7 +179,11 @@ function Admin() {
         </div>
         <div className="min-w-64 flex-1">
           <div className="mb-1 text-xs font-medium text-muted">Tác vụ đang chạy</div>
-          {!tasks.data?.length ? (
+          {tasks.isError ? (
+            <p className="text-sm text-bad">Không tải được danh sách tác vụ.</p>
+          ) : tasks.isPending ? (
+            <p className="text-sm text-muted">{vi.loading}</p>
+          ) : !tasks.data?.length ? (
             <p className="text-sm text-muted">Không có.</p>
           ) : (
             <ul className="text-sm">
@@ -192,6 +199,6 @@ function Admin() {
           )}
         </div>
       </div>
-    </Card>
+    </details>
   )
 }

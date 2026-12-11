@@ -18,6 +18,10 @@ export function DashboardPage() {
   const experiments = useQuery({ queryKey: ['experiments', 'recent'], queryFn: () => labApi.experiments(undefined, undefined, 6) })
   const l = latest.data?.latest
   const snap = l?.snapshot
+  const resourceError = artifacts.isError || workloads.isError || checkpoints.isError
+  const resources = artifacts.data
+  const resourcesReady = Boolean(resources && resources.total > 0 && resources.by_status.ok === resources.total
+    && workloads.data?.length && checkpoints.data?.length)
 
   return (
     <div>
@@ -94,16 +98,19 @@ export function DashboardPage() {
           </>
         )}
 
-        <div className="grid gap-5 xl:grid-cols-2">
+        <div className="grid items-start gap-5 xl:grid-cols-2">
           <Card title="Tài nguyên thực nghiệm">
-            <div className="metric-strip">
-              <Stat
-                label="Artifact"
-                value={artifacts.data ? `${artifacts.data.by_status.ok ?? 0}/${artifacts.data.total}` : '…'}
-                hint={artifacts.data?.mismatches.length ? 'Có file sai checksum' : 'Khớp SHA256'}
-              />
-              <Stat label="Tải đầu vào" value={workloads.data?.length ?? '…'} />
-              <Stat label="Checkpoint" value={checkpoints.data?.length ?? '…'} />
+            <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+              {resourceError ? (
+                <p className="text-bad">Không tải được trạng thái tài nguyên.</p>
+              ) : artifacts.isPending || workloads.isPending || checkpoints.isPending ? (
+                <p className="text-muted">Đang kiểm tra trạng thái tài nguyên…</p>
+              ) : resourcesReady ? (
+                <p className="font-medium text-ok">Dữ liệu thực nghiệm đã sẵn sàng.</p>
+              ) : (
+                <p className="font-medium text-warn">Cần kiểm tra dữ liệu thực nghiệm.</p>
+              )}
+              <Link to="/benchmark?tab=resources" className="text-brand hover:underline">Xem tài nguyên</Link>
             </div>
           </Card>
           <Card title="Lượt chạy gần đây">

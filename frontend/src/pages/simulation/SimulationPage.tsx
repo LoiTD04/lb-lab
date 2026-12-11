@@ -23,7 +23,8 @@ export const DEFAULT_CONFIG: SessionConfig = {
   duration_minutes: 10,
 }
 
-const SPEEDS = [0.5, 1, 2, 5, 10, 25, 50, 100, 200, 500]
+const SPEEDS = [0.5, 1, 2, 5, 10, 25, 50]
+const ADVANCED_SPEEDS = [100, 200, 500]
 
 export function SimulationPage() {
   const compat = useQuery({ queryKey: ['compat'], queryFn: () => api.compat() })
@@ -136,15 +137,20 @@ function ModeNotice({ session }: { session: SimSession }) {
 
 export function Controls({ session, extra }: { session: SimSession; extra?: React.ReactNode }) {
   const { snapshot, info, playing, finished, actions } = session
-  const [speedIdx, setSpeedIdx] = useState(3)
+  const [speed, setSpeed] = useState(5)
   // phiên mới bắt đầu với tốc độ ×1 ở server: gửi lại tốc độ đang chọn
   useEffect(() => {
-    if (info) actions.speed(SPEEDS[speedIdx])
+    if (info) actions.speed(speed)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [info])
   if (!snapshot || !info) return null
   const p = snapshot.progress
   const duration = info.slice.duration_s
+  const isAdvancedSpeed = ADVANCED_SPEEDS.includes(speed)
+  function changeSpeed(value: number) {
+    setSpeed(value)
+    actions.speed(value)
+  }
   return (
     <Card title="Điều khiển mô phỏng">
       <div className="flex flex-wrap items-center gap-3">
@@ -167,22 +173,32 @@ export function Controls({ session, extra }: { session: SimSession; extra?: Reac
 
         <label className="flex items-center gap-2 text-xs text-muted">
           Tốc độ
-          <input
-            type="range"
-            min={0}
-            max={SPEEDS.length - 1}
-            value={speedIdx}
-            onChange={(e) => {
-              const i = Number(e.target.value)
-              setSpeedIdx(i)
-              actions.speed(SPEEDS[i])
-            }}
+          <select
             aria-label="Tốc độ hiển thị"
-          />
-          <span className="w-12 tabular-nums text-ink">×{num(SPEEDS[speedIdx], SPEEDS[speedIdx] < 1 ? 1 : 0)}</span>
+            className="rounded-md border border-line px-2 py-1 text-ink tabular-nums"
+            value={speed}
+            onChange={(e) => changeSpeed(Number(e.target.value))}
+          >
+            {SPEEDS.map((value) => (
+              <option key={value} value={value}>×{num(value, value < 1 ? 1 : 0)}</option>
+            ))}
+            {isAdvancedSpeed && <option value={speed} disabled>×{speed} (nâng cao)</option>}
+          </select>
         </label>
 
         {extra}
+        <details className="w-full">
+          <summary className="text-xs font-medium text-muted">Tốc độ nâng cao</summary>
+          <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Tốc độ nâng cao">
+            {ADVANCED_SPEEDS.map((value) => (
+              <button key={value} type="button" aria-pressed={speed === value} onClick={() => changeSpeed(value)}
+                className={`rounded-md px-2 py-1 text-xs tabular-nums ${speed === value ? 'bg-brand text-white' : 'border border-line text-ink'}`}
+              >
+                ×{value}
+              </button>
+            ))}
+          </div>
+        </details>
         <div className="w-full border-t border-line pt-2 text-xs leading-relaxed text-muted tabular-nums">
           <div>
             Thời gian {fmtTime(snapshot.t)} / {fmtTime(duration)}

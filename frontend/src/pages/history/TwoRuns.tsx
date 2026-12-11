@@ -83,18 +83,39 @@ export function TwoRuns({ ids, onClose }: { ids: [number, number]; onClose: () =
 
 function Notes({ runs }: { runs: ExperimentOut[] }) {
   const [a, b] = runs
+  const arms = [...a.arms, ...b.arms]
+  const sessions = arms.flatMap((arm) => arm.result?.check.session ? [arm.result.check.session] : [])
   const notes: string[] = []
-  const slices = (e: ExperimentOut) => new Set(e.arms.map((arm) => sliceText(arm)))
-  const sameSlice = [...slices(a)].every((s) => slices(b).has(s))
-  if (!sameSlice) notes.push('Hai lượt chạy trên đoạn trace khác nhau: chỉ số không so sánh cặp (paired) được.')
-  if (a.injections || b.injections) notes.push('Có lượt chứa request chèn vào: khác giao thức thực nghiệm.')
-  if (a.mode !== b.mode) notes.push('Hai lượt khác chế độ (Verified và Interactive).')
-  if (!notes.length) return <p className="mt-2 text-xs text-muted">Cùng đoạn trace, không can thiệp: so sánh cặp hợp lệ.</p>
+  const slice = (arm: ArmOut) => [arm.workload_key, arm.slice_start, arm.slice_end]
+  const sameSlice = sameConditions(a, b, (arm) => JSON.stringify(slice(arm)))
+  if (!sameSlice) notes.push('Hai lượt khác tải đầu vào hoặc đoạn chạy.')
+  if (!sameConditions(a, b, (arm) => JSON.stringify(sameSlice ? [...slice(arm), arm.load_scale] : arm.load_scale))) {
+    notes.push('Hai lượt khác hệ số tải ban đầu.')
+  }
+  if (sessions.some((s) => s.commands.some((cmd) => cmd.type === 'load_scale'))) {
+    notes.push('Có thay đổi hệ số tải trong phiên. Kiểm tra lịch can thiệp của từng lượt.')
+  }
+  if (a.injections || b.injections || sessions.some((s) => s.commands.some((cmd) => cmd.type === 'inject'))) {
+    notes.push('Có yêu cầu chèn thêm. Kiểm tra lịch can thiệp của từng lượt.')
+  }
+  if (new Set(sessions.map((s) => s.until_abs)).size > 1 ||
+    (sessions.length < arms.length && sessions.some((s) => !s.finished))) {
+    notes.push('Các kết quả được tính ở những mốc dừng khác nhau.')
+  }
+  if (a.mode !== b.mode) notes.push('Hai lượt khác chế độ mô phỏng.')
+  if (!notes.length) return <p className="mt-2 text-xs text-muted">Cùng tải đầu vào, đoạn chạy và hệ số tải. Kết quả được hiển thị cạnh nhau để tra cứu.</p>
   return (
     <ul className="mt-2 list-disc pl-5 text-xs text-amber-700">
       {notes.map((n) => (
         <li key={n}>{n}</li>
       ))}
+      <li>Dùng trang So sánh để chạy một phép đối chứng trên cùng đầu vào.</li>
     </ul>
   )
+}
+
+function sameConditions(a: ExperimentOut, b: ExperimentOut, signature: (arm: ArmOut) => string) {
+  const left = new Set(a.arms.map(signature))
+  const right = new Set(b.arms.map(signature))
+  return left.size === right.size && [...left].every((value) => right.has(value))
 }

@@ -34,7 +34,7 @@ test.setTimeout(300_000)
 test('02 Mô phỏng', async ({ page }) => {
   await page.goto('/simulation')
   await expect(page.getByText('Bộ cân bằng tải')).toBeVisible({ timeout: 30_000 })
-  await page.getByLabel('Tốc độ hiển thị').fill('6') // ×50
+  await page.getByRole('combobox', { name: 'Tốc độ hiển thị' }).selectOption('50')
   await page.getByRole('button', { name: 'Chạy', exact: true }).click()
   await page.waitForTimeout(6000)
   await page.getByRole('button', { name: 'Tạm dừng' }).click()
@@ -64,7 +64,7 @@ test('03 So sánh', async ({ page }) => {
   await page.goto('/comparison?tab=visual')
   await page.getByRole('button', { name: 'Guard đổi tuyến' }).click()
   await expect(page.locator('svg text').filter({ hasText: 'Bộ cân bằng tải' })).toHaveCount(2, { timeout: 30_000 })
-  await page.getByLabel('Tốc độ hiển thị').fill('6')
+  await page.getByRole('combobox', { name: 'Tốc độ hiển thị' }).selectOption('50')
   await page.getByRole('button', { name: 'Chạy', exact: true }).click()
   await page.waitForTimeout(4000)
   await page.getByRole('button', { name: 'Tạo tải đột biến (20)' }).click()

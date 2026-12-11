@@ -230,7 +230,8 @@ export function ArmView({ expId, arm }: { expId: number; arm: ArmOut }) {
           <CheckLine
             ok={!!c.paper?.exact}
             na={!c.paper}
-            warn={!!c.paper && !c.paper.exact}
+            warn={c.paper?.within_tolerance}
+            failureLabel="Ngoài dung sai"
             text={
               !c.paper
                 ? c.level === 'V' && c.full === false
@@ -240,7 +241,9 @@ export function ArmView({ expId, arm }: { expId: number; arm: ArmOut }) {
                     : 'Cấu hình mức S: paper không có số từng dòng để so.'
                 : c.paper.exact
                   ? `Trùng số tham chiếu của paper (${c.paper_source}). Chênh lệch còn lại ≤ 1e-9 là do làm tròn khi ghi CSV.`
-                  : `Lệch nhỏ so với số paper (${c.paper_source}). ${c.paper.note ?? ''}`
+                  : c.paper.within_tolerance
+                    ? `Chênh lệch so với số liệu bài báo (${c.paper_source}). Sai số tương đối của Mean, P95 và P99 đều dưới 0,1%.`
+                    : `So với số liệu bài báo (${c.paper_source}), ít nhất một chỉ số Mean, P95 hoặc P99 có sai số tương đối từ 0,1% trở lên.`
             }
           />
         </div>
@@ -275,8 +278,14 @@ export function ArmView({ expId, arm }: { expId: number; arm: ArmOut }) {
   )
 }
 
-function CheckLine({ ok, na, warn, text }: { ok: boolean; na?: boolean; warn?: boolean; text: string }) {
-  const [status, cls] = na ? ['Không áp dụng', 'text-muted'] : ok ? ['Khớp', 'text-ok'] : warn ? ['Trong dung sai', 'text-warn'] : ['Có chênh lệch', 'text-bad']
+function CheckLine({ ok, na, warn, failureLabel = 'Có chênh lệch', text }: {
+  ok: boolean
+  na?: boolean
+  warn?: boolean
+  failureLabel?: string
+  text: string
+}) {
+  const [status, cls] = na ? ['Không áp dụng', 'text-muted'] : ok ? ['Khớp', 'text-ok'] : warn ? ['Trong dung sai', 'text-warn'] : [failureLabel, 'text-bad']
   return (
     <div className="flex flex-wrap gap-x-2 gap-y-1">
       <span className={`font-semibold ${cls}`}>{status}</span>

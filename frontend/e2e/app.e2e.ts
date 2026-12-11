@@ -1,8 +1,15 @@
 import { expect, test } from '@playwright/test'
 
-const SHOTS = '../work/e2e/screenshots'
+const SHOTS = process.env.LAB_E2E_SHOTS ?? '../work/e2e/screenshots'
 
 test('Mô phỏng: từng bước, chi tiết định tuyến, chạy, chèn yêu cầu', async ({ page }) => {
+  const sentSpeeds: number[] = []
+  page.on('websocket', (ws) => {
+    ws.on('framesent', ({ payload }) => {
+      const message = JSON.parse(payload.toString())
+      if (message.type === 'speed') sentSpeeds.push(message.value)
+    })
+  })
   await page.goto('/simulation')
   await expect(page.getByText('Mô phỏng kiểm chứng:', { exact: false })).toBeVisible({ timeout: 30_000 })
   await expect(page.getByText('Bộ cân bằng tải')).toBeVisible()
@@ -15,7 +22,17 @@ test('Mô phỏng: từng bước, chi tiết định tuyến, chạy, chèn yê
   await expect(page.getByText('Q-value')).toBeVisible()
 
   // chạy ở tốc độ cao một lúc rồi tạm dừng
-  await page.getByLabel('Tốc độ hiển thị').fill('7')
+  const speed = page.getByRole('combobox', { name: 'Tốc độ hiển thị' })
+  const advancedSpeed = page.getByRole('button', { name: '×500', exact: true })
+  await expect(advancedSpeed).toBeHidden()
+  await expect(speed.locator('option[value="500"]')).toHaveCount(0)
+  await page.getByText('Tốc độ nâng cao', { exact: true }).click()
+  await advancedSpeed.click()
+  await expect(speed).toHaveValue('500')
+  await expect.poll(() => sentSpeeds).toContain(500)
+  await speed.selectOption('50')
+  await expect.poll(() => sentSpeeds).toContain(50)
+  await page.getByText('Tốc độ nâng cao', { exact: true }).click()
   await page.getByRole('button', { name: 'Chạy', exact: true }).click()
   await expect(page.getByText(/đã hoàn tất [1-9]/)).toBeVisible({ timeout: 20_000 })
   await page.waitForTimeout(2500)
@@ -63,6 +80,7 @@ test('Tổng quan hiện trạng thái phiên gần nhất', async ({ page }) =>
   await page.goto('/')
   await expect(page.getByText('Máy chủ A')).toBeVisible({ timeout: 10_000 })
   await expect(page.getByText('Máy chủ C')).toBeVisible()
+  await expect(page.getByText('Dữ liệu thực nghiệm đã sẵn sàng.')).toBeVisible()
   await expect(page.getByText('Đang tải...')).toHaveCount(0)
   const latest = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Phiên mô phỏng gần nhất' }) })
   await expect(latest.getByText('Azure 2019 · Ngày 08')).toBeVisible()
@@ -72,6 +90,15 @@ test('Tổng quan hiện trạng thái phiên gần nhất', async ({ page }) =>
   await expect(latest.getByText('2019-d08-10675309', { exact: true })).toBeVisible()
   await latest.getByText('Chi tiết cấu hình', { exact: true }).click()
   await page.screenshot({ path: `${SHOTS}/dashboard.png`, fullPage: true })
+  await page.getByRole('link', { name: 'Xem tài nguyên' }).click()
+  const checkArtifacts = page.getByRole('button', { name: 'Kiểm lại artifact' })
+  const tasks = page.getByText('Tác vụ đang chạy', { exact: true })
+  await expect(page.getByRole('heading', { name: 'Ma trận tương thích' })).toBeVisible()
+  await expect(checkArtifacts).toBeHidden()
+  await expect(tasks).toBeHidden()
+  await page.getByText('Công cụ nâng cao', { exact: true }).click()
+  await expect(checkArtifacts).toBeVisible()
+  await expect(tasks).toBeVisible()
 })
 
 test('Thực nghiệm: Benchmark Explorer và Verified Simulation', async ({ page }) => {
@@ -166,7 +193,7 @@ test('So sánh trực quan: hai phiên cùng luồng vào, chèn request, lưu, 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1024)
   expect((await diagrams.nth(1).boundingBox())!.y).toBeGreaterThan((await diagrams.nth(0).boundingBox())!.y)
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await page.getByLabel('Tốc độ hiển thị').fill('7')
+  await page.getByRole('combobox', { name: 'Tốc độ hiển thị' }).selectOption('50')
   await page.getByRole('button', { name: 'Chạy', exact: true }).click()
   await page.waitForTimeout(2000)
   await page.getByRole('button', { name: 'Tạo tải đột biến (20)' }).click()
