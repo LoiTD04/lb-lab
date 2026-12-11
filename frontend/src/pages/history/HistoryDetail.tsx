@@ -1,7 +1,7 @@
 /** Chi tiết một lượt chạy: cấu hình, lịch can thiệp, kết quả, đối chiếu, chạy lại, xuất CSV/PDF. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Card, ModeBadge, PageHeader } from '../../components/ui'
+import { Card, ModeBadge, PageHeader, TableScroll } from '../../components/ui'
 import { vi } from '../../i18n/vi'
 import { type ExperimentOut, type SavedSession, labApi } from '../../services/api'
 import { ArmView } from '../benchmark/VerifiedPanel'
@@ -10,6 +10,7 @@ import { FastResults } from '../comparison/FastResults'
 import { fmtTime } from '../simulation/SimulationPage'
 import { fmtDate, kindLabel } from './HistoryPage'
 import { armConfig, sliceText } from './TwoRuns'
+import { experimentTitle } from '../../i18n/experiment'
 
 export function HistoryDetail() {
   const id = Number(useParams().id)
@@ -24,11 +25,12 @@ export function HistoryDetail() {
     },
   })
   const e = q.data
+  const { title, workload } = experimentTitle(e?.title ?? null, e?.arms[0]?.workload_key)
   return (
     <div>
       <PageHeader
-        title={e ? `#${e.id} ${e.title ?? ''}` : 'Lịch sử'}
-        subtitle={e ? `${kindLabel(e)} · tạo lúc ${fmtDate(e.created_at)}` : undefined}
+        title={e ? `#${e.id}${title ? ` ${title}` : ''}` : 'Lịch sử'}
+        subtitle={e ? [kindLabel(e), workload, `Tạo lúc ${fmtDate(e.created_at)}`].filter(Boolean).join(' · ') : undefined}
         right={e && <ModeBadge mode={e.mode === 'verified' ? 'verified' : 'interactive'} />}
       />
       <div className="flex flex-col gap-5 p-6">
@@ -75,7 +77,7 @@ function Body({ e }: { e: ExperimentOut }) {
         </div>
         {origin && (
           <p className={`mt-3 text-sm ${e.arms.every((a) => a.result?.check.identical) ? 'text-ok' : 'text-bad'}`}>
-            {e.arms.every((a) => a.result?.check.identical) ? '✓ Trùng tuyệt đối' : '✗ Khác'} với lượt gốc{' '}
+            {e.arms.every((a) => a.result?.check.identical) ? 'Trùng tuyệt đối' : 'Khác'} với lượt gốc{' '}
             <Link to={`/history/${origin.rerun_of_experiment}`} className="underline">
               #{origin.rerun_of_experiment}
             </Link>{' '}
@@ -126,28 +128,30 @@ function Body({ e }: { e: ExperimentOut }) {
 export function ConfigCard({ e }: { e: ExperimentOut }) {
   return (
     <Card title="Cấu hình">
-      <table className="w-full text-sm">
-        <thead className="text-left text-xs text-muted">
-          <tr>
-            <th className="py-1.5">Arm</th>
-            <th>Thuật toán · checkpoint · quan sát</th>
-            <th>Workload · đoạn (chỉ số request)</th>
-            <th>Tải ban đầu</th>
-            <th>Mức</th>
-          </tr>
-        </thead>
-        <tbody>
-          {e.arms.map((a) => (
-            <tr key={a.id} className="border-t border-line">
-              <td className="py-1.5">{a.label}</td>
-              <td>{armConfig(a)}</td>
-              <td className="tabular-nums">{sliceText(a)}</td>
-              <td>×{num(a.load_scale, 1)}</td>
-              <td>{a.result?.check.level ?? '—'}</td>
+      <TableScroll label="Cấu hình từng lượt" min="48rem">
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs text-muted">
+            <tr>
+              <th className="py-1.5">Arm</th>
+              <th>Thuật toán · checkpoint · quan sát</th>
+              <th>Mã tải đầu vào và đoạn yêu cầu</th>
+              <th>Tải ban đầu</th>
+              <th>Mức</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {e.arms.map((a) => (
+              <tr key={a.id} className="border-t border-line">
+                <td className="py-1.5">{a.label}</td>
+                <td>{armConfig(a)}</td>
+                <td className="tabular-nums">{sliceText(a)}</td>
+                <td>×{num(a.load_scale, 1)}</td>
+                <td>{a.result?.check.level ?? '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableScroll>
     </Card>
   )
 }

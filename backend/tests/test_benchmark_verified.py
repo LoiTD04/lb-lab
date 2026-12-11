@@ -1,4 +1,6 @@
 """Benchmark ETL, bảng tổng hợp và API Verified Simulation."""
+import csv
+import io
 import time
 
 import pytest
@@ -51,6 +53,37 @@ def test_benchmark_rows_and_export(client):
     res = client.get("/api/benchmark/export.csv", params={"family_group": "crossed", "day": "d12"})
     assert res.status_code == 200 and res.text.startswith("source_file,source_row")
     assert len(res.text.strip().splitlines()) == 1 + 150
+
+
+def test_benchmark_detail_filters_match_in_rows_summary_and_export(client):
+    filters = {
+        "family_group": "finetune",
+        "workload_key": "2019-d08-10675309",
+        "method": "Fixed-DDQN+Guard",
+        "family": "estimated_ft",
+        "seed": 42,
+    }
+    res = client.get("/api/benchmark/rows", params=filters)
+    assert res.status_code == 200
+    (row,) = res.json()
+    assert row["method"] == filters["method"]
+    assert row["checkpoint_family"] == filters["family"]
+    assert row["workload_key"] == filters["workload_key"]
+    assert row["seed"] == filters["seed"]
+
+    res = client.get("/api/benchmark/summary", params=filters)
+    assert res.status_code == 200
+    (summary,) = res.json()
+    assert summary["rows"] == 1
+    assert summary["method"] == row["method"]
+    assert summary["checkpoint_family"] == row["checkpoint_family"]
+    assert summary["violation_rate"] == row["metrics"]["violation_rate"]
+
+    res = client.get("/api/benchmark/export.csv", params=filters)
+    assert res.status_code == 200
+    (exported,) = csv.DictReader(io.StringIO(res.text))
+    for column in ("source_file", "source_row", "method", "checkpoint_family", "workload_key", "seed"):
+        assert exported[column] == str(row[column])
 
 
 @pytest.fixture

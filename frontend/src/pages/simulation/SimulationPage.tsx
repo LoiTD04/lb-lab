@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AXIS, Chart } from '../../components/Chart'
-import { Card, ModeBadge, PageHeader, Stat } from '../../components/ui'
+import { Card, ModeBadge, PageHeader, Stat, TableScroll } from '../../components/ui'
+import { workloadLabel } from '../../i18n/experiment'
 import { vi } from '../../i18n/vi'
 import { api, labApi } from '../../services/api'
 import { type SessionConfig, type SimSession, useSimSession } from '../../services/session'
@@ -31,21 +32,33 @@ export function SimulationPage() {
   const [config, setConfig] = useState<SessionConfig>(DEFAULT_CONFIG)
   const session = useSimSession(config)
   const { info, snapshot } = session
+  const activeConfig = info?.config ?? config
 
   return (
     <div>
       <PageHeader
         title="Mô phỏng"
-        subtitle="Quan sát trực tiếp quá trình định tuyến request: simulator và checkpoint DDQN thật của paper"
-        right={<ModeBadge mode={snapshot?.mode === 'interactive' ? 'interactive' : 'verified'} />}
+        subtitle="Chạy mô phỏng để xem yêu cầu được gửi đi đâu và hàng đợi thay đổi thế nào."
+        right={snapshot && <ModeBadge mode={snapshot.mode} />}
       />
-      <div className="flex flex-col gap-5 p-6">
+      <div className="page-body flex flex-col gap-4">
         <Card>
-          {compat.data && workloads.data && policies.data ? (
-            <ConfigPanel rules={compat.data} policies={policies.data} workloads={workloads.data} value={config} onApply={setConfig} />
-          ) : (
-            <span className="text-sm text-muted">{vi.loading}</span>
-          )}
+          <div className="mb-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+            <div><span className="block text-xs text-muted">Thuật toán</span><b>{activeConfig.policy}</b></div>
+            <div><span className="block text-xs text-muted">Tải đầu vào</span>{workloadLabel(activeConfig.workload_key) ?? 'Dữ liệu tùy chỉnh'}</div>
+          </div>
+          <details>
+            <summary className="text-sm font-semibold text-brand">Cấu hình mô phỏng</summary>
+            <div className="mt-4 border-t border-line pt-4">
+              {compat.isError || workloads.isError || policies.isError ? (
+                <p className="text-sm text-bad">{vi.error}</p>
+              ) : compat.data && workloads.data && policies.data ? (
+                <ConfigPanel rules={compat.data} policies={policies.data} workloads={workloads.data} value={config} onApply={setConfig} />
+              ) : (
+                <p className="text-sm text-muted">{vi.loading}</p>
+              )}
+            </div>
+          </details>
         </Card>
 
         {session.error && (
@@ -62,32 +75,32 @@ export function SimulationPage() {
           <Card>{session.status === 'error' || session.status === 'closed' ? 'Mất kết nối tới máy chủ mô phỏng.' : 'Đang mở phiên mô phỏng...'}</Card>
         ) : (
           <>
-            <Controls session={session} extra={<SaveButton session={session} />} />
-            <div className="grid grid-cols-[1fr_340px] gap-5">
-              <Card>
+            <div className="grid items-start gap-4 xl:grid-cols-[minmax(17rem,0.8fr)_minmax(0,2fr)]">
+              <div className="simulation-tools grid min-w-0 gap-4">
+                <Controls session={session} extra={<SaveButton session={session} />} />
+                <InjectPanel session={session} />
+              </div>
+              <Card title="Sơ đồ định tuyến">
                 <Topology info={info} snapshot={snapshot} session={session} />
-                <div className="mt-2">
-                  <TopologyLegend />
-                </div>
+                <TopologyLegend />
               </Card>
-              <InjectPanel session={session} />
             </div>
             <Metrics session={session} />
-            <div className="grid grid-cols-2 gap-5">
-              <Card title="Hàng đợi từng server theo thời gian mô phỏng">
+            <div className="grid gap-4 xl:grid-cols-2">
+              <Card title="Hàng đợi từng máy chủ theo thời gian mô phỏng">
                 <QueueChart session={session} />
               </Card>
-              <Card title="Tỉ lệ trễ hạn tích lũy (vạch: ngưỡng 0,5%)">
+              <Card title="Tỷ lệ trễ hạn tích lũy (vạch: ngưỡng 0,5%)">
                 <ViolationChart session={session} />
               </Card>
             </div>
-            <div className="grid grid-cols-[1fr_1.4fr] gap-5">
+            <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
               <DecisionLog session={session} />
               {session.inspected ? (
                 <DecisionInspector record={session.inspected} now={snapshot.t} onClose={session.actions.closeInspector} />
               ) : (
-                <Card title="Decision Inspector">
-                  <p className="text-sm text-muted">Chọn một request trong nhật ký để xem vì sao nó được gửi tới server đó.</p>
+                <Card title="Chi tiết định tuyến">
+                  <p className="text-sm text-muted">Chọn “Xem quyết định” trong nhật ký để xem lý do chọn máy chủ.</p>
                 </Card>
               )}
             </div>
@@ -108,15 +121,15 @@ function ModeNotice({ session }: { session: SimSession }) {
   if (snapshot.mode === 'interactive') {
     return (
       <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
-        <b>Interactive Simulation</b> ({reasons.join(', ') || 'đã thay đổi tải hoặc chèn request'}): cấu hình khác giao thức thực nghiệm;
-        feature inter-arrival và mức tải khác điều kiện train (tải 0,6). Kết quả không đồng nghĩa với kết quả trong paper.
+        <b>{vi.modes.interactive}</b> ({reasons.join(', ') || 'đã thay đổi tải hoặc chèn yêu cầu'}): cấu hình khác giao thức thực nghiệm;
+        khoảng cách giữa các yêu cầu và mức tải có thể khác điều kiện huấn luyện. Đây là kết quả mô phỏng tùy chỉnh.
       </div>
     )
   }
   return (
     <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-2 text-sm text-green-800">
-      <b>Verified Simulation</b>: chạy đúng trace, đúng tải, quyết định trùng tuyệt đối kernel gốc (đã kiểm ở M2).
-      {info.level === 'S' && ' Cấu hình mức S: paper không có số từng dòng cho cấu hình này.'}
+      <b>{vi.modes.verified}</b>: Dùng chuỗi yêu cầu và mức tải theo cấu hình kiểm chứng.
+      {info.level === 'S' && ' Cấu hình mức S: Bài báo không có số tham chiếu cho cấu hình này.'}
     </div>
   )
 }
@@ -133,26 +146,26 @@ export function Controls({ session, extra }: { session: SimSession; extra?: Reac
   const p = snapshot.progress
   const duration = info.slice.duration_s
   return (
-    <Card>
+    <Card title="Điều khiển mô phỏng">
       <div className="flex flex-wrap items-center gap-3">
         {playing ? (
           <Btn onClick={actions.pause} primary>
-            ❚❚ Tạm dừng
+            Tạm dừng
           </Btn>
         ) : (
           <Btn onClick={actions.play} primary disabled={finished}>
-            ▶ Chạy
+            Chạy
           </Btn>
         )}
         <Btn onClick={actions.step} disabled={finished}>
           Từng bước
         </Btn>
-        <Btn onClick={actions.reset}>Reset</Btn>
+        <Btn onClick={actions.reset}>Đặt lại</Btn>
         <Btn onClick={actions.runToEnd} disabled={finished} title="Định tuyến hết đoạn trace ngay lập tức">
           Chạy đến hết
         </Btn>
 
-        <label className="ml-2 flex items-center gap-2 text-xs text-muted">
+        <label className="flex items-center gap-2 text-xs text-muted">
           Tốc độ
           <input
             type="range"
@@ -169,27 +182,14 @@ export function Controls({ session, extra }: { session: SimSession; extra?: Reac
           <span className="w-12 tabular-nums text-ink">×{num(SPEEDS[speedIdx], SPEEDS[speedIdx] < 1 ? 1 : 0)}</span>
         </label>
 
-        <div className="flex items-center gap-1 text-xs text-muted">
-          Cường độ tải
-          {info.load_scales.map((k) => (
-            <button
-              key={k}
-              onClick={() => actions.loadScale(k)}
-              className={`rounded px-2 py-1 ${snapshot.load_scale === k ? 'bg-brand text-white' : 'border border-line text-ink'}`}
-            >
-              ×{num(k, 1)}
-            </button>
-          ))}
-        </div>
-
         {extra}
-        <div className="ml-auto text-right text-xs text-muted tabular-nums">
+        <div className="w-full border-t border-line pt-2 text-xs leading-relaxed text-muted tabular-nums">
           <div>
-            t = {fmtTime(snapshot.t)} / {fmtTime(duration)}
+            Thời gian {fmtTime(snapshot.t)} / {fmtTime(duration)}
             {finished && <span className="ml-2 font-semibold text-ok">Đã chạy hết đoạn</span>}
           </div>
           <div>
-            Request {p.trace_index.toLocaleString('vi-VN')}/{p.trace_total.toLocaleString('vi-VN')} · đã hoàn tất{' '}
+            Yêu cầu {p.trace_index.toLocaleString('vi-VN')}/{p.trace_total.toLocaleString('vi-VN')} · đã hoàn tất{' '}
             {snapshot.completed.toLocaleString('vi-VN')}
           </div>
         </div>
@@ -199,20 +199,20 @@ export function Controls({ session, extra }: { session: SimSession; extra?: Reac
 }
 
 export function InjectPanel({ session, note }: { session: SimSession; note?: string }) {
-  const { info, actions } = session
+  const { info, snapshot, actions } = session
   const [func, setFunc] = useState('')
   const [factor, setFactor] = useState(1)
-  if (!info) return null
+  if (!info || !snapshot) return null
   const selected = info.functions.find((f) => f.func_id === func) ?? info.functions[0]
   return (
-    <Card title="Gửi request">
-      <div className="grid grid-cols-2 gap-2">
+    <Card title="Can thiệp tải">
+      <div className="flex flex-wrap items-center gap-2">
         {(
           [
-            ['light', '+ Request nhẹ'],
-            ['medium', '+ Request vừa'],
-            ['heavy', '+ Request nặng'],
-            ['burst', `+ Burst ${info.burst_size}`],
+            ['light', 'Gửi yêu cầu nhẹ'],
+            ['medium', 'Gửi yêu cầu vừa'],
+            ['heavy', 'Gửi yêu cầu nặng'],
+            ['burst', `Tạo tải đột biến (${info.burst_size})`],
           ] as const
         ).map(([kind, label]) => (
           <Btn key={kind} onClick={() => actions.inject(kind, undefined, factor)}>
@@ -220,14 +220,26 @@ export function InjectPanel({ session, note }: { session: SimSession; note?: str
           </Btn>
         ))}
       </div>
-      <p className="mt-2 text-xs text-muted">
-        {note ??
-          'Chọn ngẫu nhiên một hàm trong nhóm theo tỉ trọng xuất hiện trong trace; service demand lấy mẫu từ phân phối thực nghiệm của hàm.'}
-      </p>
       <details className="mt-3 text-sm">
-        <summary className="cursor-pointer text-xs font-medium text-muted">Nâng cao</summary>
+        <summary className="text-xs font-medium text-muted">Tùy chọn tải, hàm và hạn xử lý</summary>
+        <p className="mt-2 text-xs text-muted">
+          {note ?? 'Yêu cầu chèn được lấy mẫu từ các hàm và phân phối thời gian xử lý trong dữ liệu thực nghiệm.'}
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
+          Hệ số tải
+          {info.load_scales.map((k) => (
+            <button
+              key={k}
+              onClick={() => actions.loadScale(k)}
+              aria-pressed={snapshot.load_scale === k}
+              className={`rounded px-2 py-1 ${snapshot.load_scale === k ? 'bg-brand text-white' : 'border border-line text-ink'}`}
+            >
+              ×{num(k, 1)}
+            </button>
+          ))}
+        </div>
         <div className="mt-2 flex flex-col gap-2">
-          <select value={selected?.func_id} onChange={(e) => setFunc(e.target.value)} className="rounded-md border border-line px-2 py-1.5 text-sm">
+          <select aria-label="Hàm cần gửi" value={selected?.func_id} onChange={(e) => setFunc(e.target.value)} className="rounded-md border border-line px-2 py-1.5 text-sm">
             {info.functions.map((f) => (
               <option key={f.func_id} value={f.func_id}>
                 {f.func_id} · {f.complexity} · p50 {ms(f.est_p50 * 1000)} · deadline {num(f.deadline, 2)} s
@@ -235,7 +247,7 @@ export function InjectPanel({ session, note }: { session: SimSession; note?: str
             ))}
           </select>
           <label className="flex items-center gap-2 text-xs text-muted">
-            Deadline
+            Hạn xử lý
             <select value={factor} onChange={(e) => setFactor(Number(e.target.value))} className="rounded border border-line px-1.5 py-1 text-ink">
               {info.deadline_factors.map((k) => (
                 <option key={k} value={k}>
@@ -244,7 +256,7 @@ export function InjectPanel({ session, note }: { session: SimSession; note?: str
               ))}
             </select>
           </label>
-          <Btn onClick={() => selected && actions.inject('function', selected.func_id, factor)}>+ Gửi hàm đã chọn</Btn>
+          <Btn onClick={() => selected && actions.inject('function', selected.func_id, factor)}>Gửi hàm đã chọn</Btn>
         </div>
       </details>
     </Card>
@@ -255,16 +267,16 @@ function Metrics({ session }: { session: SimSession }) {
   const m = session.snapshot!.metrics
   const vr = m.violation_rate
   return (
-    <div className="grid grid-cols-5 gap-4">
-      <Stat label="Mean latency" value={ms(m.mean_ms)} />
-      <Stat label="P95 latency" value={ms(m.p95_ms)} />
-      <Stat label="P99 latency" value={ms(m.p99_ms)} />
+    <div className="metric-strip">
+      <Stat label="Độ trễ trung bình" value={ms(m.mean_ms)} />
+      <Stat label="Độ trễ P95" value={ms(m.p95_ms)} />
+      <Stat label="Độ trễ P99" value={ms(m.p99_ms)} />
       <Stat
-        label="Deadline miss"
+        label="Tỷ lệ trễ hạn"
         value={pct(vr)}
-        hint={vr === null ? 'Chưa có request hoàn tất' : vr <= BUDGET ? '✓ Trong ngưỡng 0,5%' : '✗ Vượt ngưỡng 0,5%'}
+        hint={vr === null ? 'Chưa có yêu cầu hoàn tất' : vr <= BUDGET ? 'Trong ngưỡng 0,5%' : 'Vượt ngưỡng 0,5%'}
       />
-      <Stat label="Guard override" value={pct(m.override_rate, 2)} hint="Tỉ lệ request bị guard đổi server" />
+      <Stat label="Guard đổi tuyến" value={pct(m.override_rate, 2)} hint="Tỷ lệ yêu cầu bị đổi máy chủ" />
     </div>
   )
 }
@@ -276,11 +288,11 @@ function QueueChart({ session }: { session: SimSession }) {
       animation: false,
       grid: { left: 8, right: 28, top: 28, bottom: 24, containLabel: true },
       legend: { top: 0, right: 0, textStyle: { color: '#334155', fontSize: 11 }, itemWidth: 14, itemHeight: 2 },
-      tooltip: { trigger: 'axis', valueFormatter: (v: number) => `${v} request` },
+      tooltip: { trigger: 'axis', valueFormatter: (v: number) => `${v} yêu cầu` },
       xAxis: { type: 'value', ...AXIS, splitLine: { show: false }, axisLabel: { ...AXIS.axisLabel, formatter: (v: number) => fmtTime(v) }, min: 'dataMin', max: 'dataMax' },
       yAxis: { type: 'value', minInterval: 1, ...AXIS },
       series: (snapshot?.servers ?? []).map((s, j) => ({
-        name: `Server ${s.name}`,
+        name: `Máy chủ ${s.name}`,
         type: 'line',
         showSymbol: false,
         lineStyle: { width: 2, color: SERVER_COLORS[j] },
@@ -306,7 +318,7 @@ function ViolationChart({ session }: { session: SimSession }) {
       yAxis: { type: 'value', ...AXIS, axisLabel: { ...AXIS.axisLabel, formatter: (v: number) => `${num(v * 100, 2)}%` } },
       series: [
         {
-          name: 'Tỉ lệ trễ hạn',
+          name: 'Tỷ lệ trễ hạn',
           type: 'line',
           showSymbol: false,
           lineStyle: { width: 2, color: '#2563eb' },
@@ -336,51 +348,63 @@ export function DecisionLog({ session, title = 'Nhật ký quyết định (mẫ
         <p className="text-sm text-muted">Bấm Chạy hoặc Từng bước để bắt đầu.</p>
       ) : (
         <div className="max-h-80 overflow-y-auto">
-          <table className="w-full text-xs tabular-nums">
-            <thead className="sticky top-0 bg-panel text-left text-muted">
-              <tr>
-                <th className="py-1">#</th>
-                <th>t</th>
-                <th>Hàm</th>
-                <th>Server</th>
-                <th>Kết quả</th>
-              </tr>
-            </thead>
-            <tbody>
-              {log.map((d) => {
-                const done = d.end <= snapshot!.t
-                return (
-                  <tr
-                    key={`${d.id}`}
-                    onClick={() => actions.inspect(d.id)}
-                    className={`cursor-pointer border-t border-line hover:bg-slate-50 ${inspected?.req_id === d.id ? 'bg-blue-50' : ''}`}
-                  >
-                    <td className="py-1">
-                      {d.source === 'injected' ? <span className="font-medium text-violet-700">+{d.id}</span> : d.id}
-                    </td>
-                    <td>{fmtTime(d.t)}</td>
-                    <td>
-                      {d.func_id}
-                      {d.complexity ? <span className="text-muted"> · {d.complexity}</span> : null}
-                    </td>
-                    <td>
-                      {d.override ? (
-                        <span className="text-amber-700" title="Runtime Guard đổi server">
-                          {names[d.proposed]} → {names[d.server]}
-                        </span>
-                      ) : (
-                        names[d.server]
-                      )}
-                    </td>
-                    <td>{done ? (d.missed ? <span className="text-bad">✗ trễ</span> : <span className="text-ok">✓</span>) : <span className="text-muted">…</span>}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+          <TableScroll label="Nhật ký định tuyến" min="33rem">
+            <table className="w-full text-xs tabular-nums">
+              <thead className="sticky top-0 bg-panel text-left text-muted">
+                <tr>
+                  <th className="py-1">Yêu cầu</th>
+                  <th>Thời gian</th>
+                  <th>Hàm</th>
+                  <th>Máy chủ</th>
+                  <th>Kết quả</th>
+                </tr>
+              </thead>
+              <tbody>
+                {log.map((d) => {
+                  const done = d.end <= snapshot!.t
+                  return (
+                    <tr
+                      key={`${d.id}`}
+                      className={`border-t border-line hover:bg-slate-50 ${inspected?.req_id === d.id ? 'bg-blue-50' : ''}`}
+                    >
+                      <td className="py-1">
+                        <button
+                          aria-label={`Xem quyết định cho yêu cầu ${d.id}`}
+                          aria-pressed={inspected?.req_id === d.id}
+                          data-inspect-request={d.id}
+                          onClick={() => actions.inspect(d.id)}
+                          className="flex flex-wrap gap-x-1 rounded py-1.5 text-left font-medium text-brand underline-offset-2 hover:underline"
+                        >
+                          <span className={d.source === 'injected' ? 'text-violet-700' : 'text-ink'}>
+                            {d.source === 'injected' ? `+${d.id}` : `#${d.id}`}
+                          </span>
+                          <span>Xem quyết định</span>
+                        </button>
+                      </td>
+                      <td>{fmtTime(d.t)}</td>
+                      <td>
+                        {d.func_id}
+                        {d.complexity ? <span className="text-muted"> · {d.complexity}</span> : null}
+                      </td>
+                      <td>
+                        {d.override ? (
+                          <span className="text-amber-700" title="Runtime Guard đổi server">
+                            {names[d.proposed]} → {names[d.server]}
+                          </span>
+                        ) : (
+                          names[d.server]
+                        )}
+                      </td>
+                      <td>{done ? (d.missed ? <span className="text-bad">Trễ hạn</span> : <span className="text-ok">Đúng hạn</span>) : <span className="text-muted">Đang xử lý</span>}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </TableScroll>
         </div>
       )}
-      <p className="mt-2 text-xs text-muted">Mỗi nhịp chỉ ghi vài request mẫu và mọi request chèn vào. Bấm một dòng để mở Decision Inspector.</p>
+      <p className="mt-2 text-xs text-muted">Nhật ký hiển thị một số yêu cầu mẫu và tất cả yêu cầu chèn.</p>
     </Card>
   )
 }

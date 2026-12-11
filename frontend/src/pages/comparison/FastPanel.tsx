@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Card, ModeBadge } from '../../components/ui'
+import { experimentLabel, experimentTitle } from '../../i18n/experiment'
 import { vi } from '../../i18n/vi'
 import { type CompatRule, type FastArmIn, type Workload, api, labApi } from '../../services/api'
 import { ARM_COLORS, ArmPicker, MAX_ARMS, PRESETS, PresetButtons, type Slice, SlicePicker, armLabel, ruleOf } from './arms'
@@ -21,7 +22,7 @@ export function FastPanel() {
     <div className="flex flex-col gap-5">
       <Editor rules={compat.data} workloads={workloads.data} onCreated={(id) => setParams({ tab: 'fast', run: String(id) })} />
       <Recent selected={runId} onSelect={(id) => setParams({ tab: 'fast', run: String(id) })} />
-      {runId ? <RunView id={runId} /> : <Card>Chọn các arm và bấm “Chạy so sánh”, hoặc chọn một lượt cũ.</Card>}
+      {runId ? <RunView id={runId} /> : <Card>Chọn cấu hình và bấm “Chạy so sánh”, hoặc chọn một lượt cũ.</Card>}
     </div>
   )
 }
@@ -79,9 +80,9 @@ function Editor({ rules, workloads, onCreated }: { rules: CompatRule[]; workload
           {arms.map((a, i) => (
             <div key={i} className="flex items-end gap-2">
               <span className="mb-2 h-3 w-3 shrink-0 rounded-sm" style={{ background: ARM_COLORS[i] }} />
-              <div className="flex-1">
+              <div className="min-w-0 flex-1">
                 <ArmPicker
-                  label={`Arm ${i + 1}`}
+                  label={`Cấu hình ${i + 1}`}
                   rules={rules}
                   group={slice.group}
                   value={a}
@@ -95,7 +96,7 @@ function Editor({ rules, workloads, onCreated }: { rules: CompatRule[]; workload
                 onClick={() => setArms(arms.filter((_, k) => k !== i))}
                 disabled={arms.length <= 1}
                 className="mb-0.5 rounded-md border border-line px-2 py-1.5 text-xs disabled:opacity-40"
-                aria-label={`Bỏ arm ${i + 1}`}
+                aria-label={`Bỏ cấu hình ${i + 1}`}
               >
                 Bỏ
               </button>
@@ -108,7 +109,7 @@ function Editor({ rules, workloads, onCreated }: { rules: CompatRule[]; workload
             disabled={arms.length >= MAX_ARMS}
             className="rounded-md border border-line px-3 py-1.5 text-sm disabled:opacity-40"
           >
-            + Thêm arm ({arms.length}/{MAX_ARMS})
+            Thêm cấu hình ({arms.length}/{MAX_ARMS})
           </button>
           <button
             onClick={() => run.mutate()}
@@ -125,8 +126,8 @@ function Editor({ rules, workloads, onCreated }: { rules: CompatRule[]; workload
                 : 'Đoạn không bắt đầu từ phút 0: Interactive Simulation, chỉ đối chiếu kernel gốc, không so số paper.'}
           </span>
         </div>
-        {invalid.length > 0 && <p className="text-sm text-bad">Có arm không thuộc ma trận tương thích của nhóm workload này, hãy chọn lại.</p>}
-        {duplicate && <p className="text-sm text-bad">Có hai arm trùng cấu hình.</p>}
+        {invalid.length > 0 && <p className="text-sm text-bad">Có cấu hình không thuộc ma trận tương thích của nhóm workload này, hãy chọn lại.</p>}
+        {duplicate && <p className="text-sm text-bad">Có hai cấu hình trùng nhau.</p>}
         {run.isError && <p className="text-sm text-bad">{(run.error as Error).message}</p>}
       </div>
     </Card>
@@ -145,18 +146,18 @@ function Recent({ selected, onSelect }: { selected: number | null; onSelect: (id
   if (!list.data?.length) return null
   const status = { pending: 'chờ', running: 'đang chạy', done: 'xong', failed: 'lỗi' } as const
   return (
-    <label className="flex items-center gap-2 text-sm text-muted">
+    <label className="flex flex-wrap items-center gap-2 text-sm text-muted">
       Lượt so sánh
       <select
         value={selected ?? ''}
         onChange={(e) => onSelect(Number(e.target.value))}
-        className="min-w-96 rounded-md border border-line bg-panel px-2 py-1.5 text-sm text-ink"
+        className="w-full min-w-0 max-w-xl rounded-md border border-line bg-panel px-2 py-1.5 text-sm text-ink"
         aria-label="Chọn lượt so sánh"
       >
         {selected === null && <option value="">Chọn một lượt cũ…</option>}
         {list.data.map((e) => (
           <option key={e.id} value={e.id}>
-            #{e.id} {e.title} ({status[e.status]})
+            #{e.id} {experimentLabel(e.title, e.arms[0]?.workload_key)} ({status[e.status]})
           </option>
         ))}
       </select>
@@ -172,13 +173,15 @@ function RunView({ id }: { id: number }) {
   })
   const e = q.data
   if (!e) return <Card>{vi.loading}</Card>
+  const { title, workload } = experimentTitle(e.title, e.arms[0]?.workload_key)
   const head = (
-    <div className="mb-1 flex items-center justify-between gap-3">
-      <div className="flex items-center gap-3">
-        <h2 className="text-sm font-semibold">
-          #{e.id} {e.title}
-        </h2>
-        <ModeBadge mode={e.mode === 'verified' ? 'verified' : 'interactive'} />
+    <div className="mb-1 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-sm font-semibold">#{e.id} {title}</h2>
+          <ModeBadge mode={e.mode === 'verified' ? 'verified' : 'interactive'} />
+        </div>
+        {workload && <p className="mt-1 text-xs text-muted">{workload}</p>}
       </div>
       <Link to={`/history/${e.id}`} className="text-sm text-brand hover:underline">
         Mở trong Lịch sử
@@ -198,7 +201,7 @@ function RunView({ id }: { id: number }) {
       <Card>
         {head}
         <p className="text-sm text-muted">
-          Đang chạy SimCore và kernel gốc để đối chiếu: {done}/{e.arms.length} arm xong...
+          Đang chạy SimCore và kernel gốc để đối chiếu: {done}/{e.arms.length} cấu hình hoàn tất.
         </p>
       </Card>
     )

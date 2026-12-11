@@ -1,7 +1,6 @@
 /** Chuỗi giao diện tiếng Việt. Giữ nguyên thuật ngữ chuyên ngành (DDQN, Runtime Guard, SLO, P95...). */
 export const vi = {
   appName: 'Adaptive Load Balancing Lab',
-  appSub: 'Interactive Load Balancing Laboratory',
   nav: {
     dashboard: 'Tổng quan',
     simulation: 'Mô phỏng',
@@ -10,14 +9,14 @@ export const vi = {
     history: 'Lịch sử',
   },
   modes: {
-    benchmark: 'Benchmark Replay',
-    verified: 'Verified Simulation',
-    interactive: 'Interactive Simulation',
+    benchmark: 'Xem kết quả nghiên cứu',
+    verified: 'Mô phỏng kiểm chứng',
+    interactive: 'Mô phỏng tương tác',
   },
   modeHint: {
-    benchmark: 'Kết quả đã lưu trong artifact của paper, không chạy thuật toán.',
-    verified: 'Chạy simulator và checkpoint thật với cấu hình đúng giao thức, có đối chiếu số tham chiếu.',
-    interactive: 'Cấu hình tùy chỉnh. Kết quả không đồng nghĩa với kết quả đã báo cáo trong paper.',
+    benchmark: 'Benchmark Replay · Đọc kết quả đã lưu của bài báo.',
+    verified: 'Verified Simulation · Chạy mô phỏng với cấu hình kiểm chứng và đối chiếu khi có số tham chiếu phù hợp.',
+    interactive: 'Interactive Simulation · Chạy mô phỏng với cấu hình tùy chỉnh.',
   },
   comingSoon: 'Chức năng đang được xây dựng',
   loading: 'Đang tải...',

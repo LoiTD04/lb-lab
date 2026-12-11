@@ -1,10 +1,12 @@
 """API của Benchmark Explorer: đọc kết quả gốc đã nạp vào benchmark_results."""
 import csv
 import io
+from typing import Annotated
 
 import pandas as pd
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -18,6 +20,17 @@ CONFIG = ["method", "checkpoint_family", "observer_router", "observer_guard"]
 SUMMARY_METRICS = ["violation_rate", "mean_ms", "p95_ms", "p99_ms", "override_rate", "wait_MAE_ms", "brier"]
 
 
+class BenchmarkFilters(BaseModel):
+    family_group: str
+    day: str | None = None
+    seed: int | None = None
+    method: str | None = None
+    family: str | None = None
+    router_obs: str | None = None
+    guard_obs: str | None = None
+    workload_key: str | None = None
+
+
 @router.get("/sources")
 def sources(db: Session = Depends(get_db)):
     counts = dict(db.execute(select(BenchmarkResult.source_file, func.count()).group_by(BenchmarkResult.source_file)).all())
@@ -29,12 +42,17 @@ def sources(db: Session = Depends(get_db)):
     return list(out.values())
 
 
-def _query(db: Session, family_group: str, day: str | None, seed: int | None, method: str | None,
-           family: str | None, router_obs: str | None, guard_obs: str | None, workload_key: str | None):
-    q = select(BenchmarkResult).where(BenchmarkResult.family_group == family_group)
-    for col, val in ((BenchmarkResult.day, day), (BenchmarkResult.seed, seed), (BenchmarkResult.method, method),
-                     (BenchmarkResult.checkpoint_family, family), (BenchmarkResult.observer_router, router_obs),
-                     (BenchmarkResult.observer_guard, guard_obs), (BenchmarkResult.workload_key, workload_key)):
+def _query(db: Session, filters: BenchmarkFilters):
+    q = select(BenchmarkResult).where(BenchmarkResult.family_group == filters.family_group)
+    for col, val in (
+        (BenchmarkResult.day, filters.day),
+        (BenchmarkResult.seed, filters.seed),
+        (BenchmarkResult.method, filters.method),
+        (BenchmarkResult.checkpoint_family, filters.family),
+        (BenchmarkResult.observer_router, filters.router_obs),
+        (BenchmarkResult.observer_guard, filters.guard_obs),
+        (BenchmarkResult.workload_key, filters.workload_key),
+    ):
         if val is not None and val != "":
             q = q.where(col == val)
     return db.scalars(q.order_by(BenchmarkResult.source_file, BenchmarkResult.source_row)).all()
@@ -48,17 +66,15 @@ def _row(r: BenchmarkResult) -> dict:
 
 
 @router.get("/rows")
-def rows(family_group: str, day: str | None = None, seed: int | None = None, method: str | None = None,
-         family: str | None = None, router_obs: str | None = None, guard_obs: str | None = None,
-         workload_key: str | None = None, db: Session = Depends(get_db)):
-    return [_row(r) for r in _query(db, family_group, day, seed, method, family, router_obs, guard_obs, workload_key)]
+def rows(filters: Annotated[BenchmarkFilters, Query()], db: Session = Depends(get_db)):
+    return [_row(r) for r in _query(db, filters)]
 
 
 @router.get("/summary")
-def summary(family_group: str, day: str | None = None, seed: int | None = None, db: Session = Depends(get_db)):
+def summary(filters: Annotated[BenchmarkFilters, Query()], db: Session = Depends(get_db)):
     """Trung bình theo cấu hình (gộp mọi workload và seed đã lọc). Đúng cách tổng hợp của paper:
     trung bình tỉ lệ vi phạm của từng dòng, và đếm số dòng đạt ngưỡng 0,5%."""
-    rs = _query(db, family_group, day, seed, None, None, None, None, None)
+    rs = _query(db, filters)
     if not rs:
         return []
     df = pd.DataFrame([{**{c: getattr(r, c) for c in CONFIG}, **r.metrics} for r in rs])
@@ -78,9 +94,8 @@ def summary(family_group: str, day: str | None = None, seed: int | None = None, 
 
 
 @router.get("/export.csv")
-def export(family_group: str, day: str | None = None, seed: int | None = None, method: str | None = None,
-           db: Session = Depends(get_db)):
-    rs = _query(db, family_group, day, seed, method, None, None, None, None)
+def export(filters: Annotated[BenchmarkFilters, Query()], db: Session = Depends(get_db)):
+    rs = _query(db, filters)
     if not rs:
         raise HTTPException(404, "Không có dòng nào khớp bộ lọc")
     meta = ["source_file", "source_row", "dataset", "day", "workload_key", "seed", "method", "checkpoint_family",
@@ -96,4 +111,4 @@ def export(family_group: str, day: str | None = None, seed: int | None = None, m
         w.writerow([d[k] for k in meta] + [r.metrics.get(k) for k in keys])
     buf.seek(0)
     return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv",
-                             headers={"Content-Disposition": f'attachment; filename="benchmark_{family_group}.csv"'})
+                             headers={"Content-Disposition": f'attachment; filename="benchmark_{filters.family_group}.csv"'})

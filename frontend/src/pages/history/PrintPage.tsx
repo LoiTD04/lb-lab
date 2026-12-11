@@ -1,4 +1,5 @@
 /** Bản in một lượt chạy (dùng "In → Lưu thành PDF" của trình duyệt: giữ đúng font tiếng Việt, không cần thư viện PDF). */
+import { experimentLabel } from '../../i18n/experiment'
 import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
 import { vi } from '../../i18n/vi'
@@ -38,7 +39,7 @@ export function PrintPage() {
       <header className="border-b border-ink pb-3">
         <div className="text-xs text-muted">{vi.appName}</div>
         <h1 className="mt-1 text-lg font-semibold">
-          #{e.id} {e.title}
+          #{e.id} {experimentLabel(e.title, e.arms[0]?.workload_key)}
         </h1>
         <div className="mt-1 text-xs">
           {kindLabel(e)} · Chế độ: <b>{vi.modes[e.mode === 'verified' ? 'verified' : 'interactive']}</b> · Tạo lúc {fmtDate(e.created_at)}

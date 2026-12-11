@@ -2,129 +2,160 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Card, ModeBadge, PageHeader } from '../../components/ui'
+import { ModeBadge, PageHeader, TableScroll } from '../../components/ui'
 import { vi } from '../../i18n/vi'
 import { type ExperimentOut, labApi } from '../../services/api'
 import { StatusBadge } from '../benchmark/VerifiedPanel'
 import { Select } from '../benchmark/ExplorerPanel'
 import { TwoRuns } from './TwoRuns'
+import { experimentTitle } from '../../i18n/experiment'
 
 export function kindLabel(e: ExperimentOut) {
   if (e.kind === 'fast') return 'So sánh nhanh'
   if (e.kind === 'visual') return 'So sánh trực quan'
-  return e.arms.some((a) => a.result?.live) ? 'Phiên tương tác' : 'Verified (batch)'
+  return e.arms.some((a) => a.result?.live) ? 'Phiên tương tác' : 'Chạy kiểm chứng'
 }
 
 export const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : '—')
+const dateFormat = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
+const timeFormat = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' })
 
 export function HistoryPage() {
   const [mode, setMode] = useState('')
   const [kind, setKind] = useState('')
   const [picked, setPicked] = useState<number[]>([])
+  const [showComparison, setShowComparison] = useState(false)
   const list = useQuery({
     queryKey: ['experiments', 'history', mode, kind],
     queryFn: () => labApi.experiments(mode || undefined, kind || undefined, 200),
     refetchInterval: (q) => (q.state.data?.some((e) => e.status === 'pending' || e.status === 'running') ? 1500 : false),
   })
-  const toggle = (id: number) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p.slice(-1), id]))
+  const toggle = (id: number) => {
+    setShowComparison(false)
+    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p.slice(-1), id]))
+  }
 
   return (
-    <div>
-      <PageHeader title="Lịch sử" subtitle="Mọi lượt chạy đã lưu: xem lại cấu hình và kết quả, so sánh hai lượt, chạy lại để kiểm tái lập, xuất CSV/PDF" />
-      <div className="flex flex-col gap-5 p-6">
-        <Card>
-          <div className="flex flex-wrap items-end gap-4">
-            <div className="w-48">
-              <Select
-                label="Chế độ"
-                value={mode}
-                onChange={setMode}
-                options={[
-                  { value: 'verified', label: vi.modes.verified },
-                  { value: 'interactive', label: vi.modes.interactive },
-                ]}
-              />
-            </div>
-            <div className="w-48">
-              <Select
-                label="Loại"
-                value={kind}
-                onChange={setKind}
-                options={[
-                  { value: 'session', label: 'Verified / phiên tương tác' },
-                  { value: 'fast', label: 'So sánh nhanh' },
-                  { value: 'visual', label: 'So sánh trực quan' },
-                ]}
-              />
-            </div>
-            <p className="ml-auto text-xs text-muted">Đánh dấu hai lượt để so sánh cạnh nhau.</p>
+    <div className="page-body history-page">
+      <PageHeader
+        title="Lịch sử"
+        subtitle="Mở lại kết quả, so sánh hai lượt hoặc chạy lại cấu hình đã lưu."
+        right={list.data && (
+          <div className="history-count" aria-live="polite">
+            <strong>{list.data.length.toLocaleString('vi-VN')}</strong>
+            <span>lượt hiển thị</span>
           </div>
-        </Card>
+        )}
+      />
 
-        {picked.length === 2 && <TwoRuns ids={picked as [number, number]} onClose={() => setPicked([])} />}
+      <section className="history-log lab-card" aria-label="Bộ lọc và lượt chạy">
+        <div className="history-toolbar">
+          <div className="history-filters">
+            <Select
+              label="Chế độ"
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: 'verified', label: 'Kiểm chứng' },
+                { value: 'interactive', label: 'Tương tác' },
+              ]}
+            />
+            <Select
+              label="Loại"
+              value={kind}
+              onChange={setKind}
+              options={[
+                { value: 'session', label: 'Phiên đơn' },
+                { value: 'fast', label: 'So sánh nhanh' },
+                { value: 'visual', label: 'So sánh trực quan' },
+              ]}
+            />
+          </div>
+          <div className="history-actions">
+            <p className="text-sm text-muted" role="status">{picked.length ? `Đã chọn ${picked.length}/2 lượt` : 'Chọn hai lượt để so sánh.'}</p>
+            {picked.length === 2 && (
+              <button type="button" className="history-compare-button" onClick={() => setShowComparison(true)}>
+                So sánh hai lượt
+              </button>
+            )}
+          </div>
+        </div>
 
-        <Card>
-          {list.isError ? (
-            vi.error
-          ) : !list.data ? (
-            vi.loading
-          ) : !list.data.length ? (
-            <p className="text-sm text-muted">Chưa có lượt chạy nào.</p>
-          ) : (
-            <table className="w-full text-sm [&_td]:pr-3 [&_th]:pr-3 [&_th]:whitespace-nowrap">
-              <thead className="text-left text-xs text-muted">
+        {showComparison && picked.length === 2 && (
+          <div className="history-comparison">
+            <TwoRuns ids={picked as [number, number]} onClose={() => setShowComparison(false)} />
+          </div>
+        )}
+
+        {!list.isError && !!list.data?.length && (
+          <p className="history-scroll-hint">Cuộn ngang để xem các cột còn lại.</p>
+        )}
+        {list.isError ? (
+          <p className="history-message text-bad">{vi.error}</p>
+        ) : !list.data ? (
+          <p className="history-message text-muted">{vi.loading}</p>
+        ) : !list.data.length ? (
+          <p className="history-message text-muted">Chưa có lượt chạy nào.</p>
+        ) : (
+          <TableScroll label="Danh sách lượt chạy" min="52rem">
+            <table className="history-table w-full text-left text-sm">
+              <thead>
                 <tr>
-                  <th className="w-8 py-1.5" />
-                  <th>#</th>
-                  <th>Thời điểm</th>
-                  <th>Tiêu đề</th>
-                  <th>Loại</th>
-                  <th>Chế độ</th>
-                  <th>Arm</th>
-                  <th>Can thiệp</th>
-                  <th>Trạng thái</th>
-                  <th>Tái lập</th>
+                  <th scope="col"><span className="sr-only">Chọn lượt</span></th>
+                  <th scope="col">Lượt chạy</th>
+                  <th scope="col">Thời điểm</th>
+                  <th scope="col">Loại và chế độ</th>
+                  <th scope="col" className="text-center">Cấu hình</th>
+                  <th scope="col">Can thiệp</th>
+                  <th scope="col">Trạng thái</th>
                 </tr>
               </thead>
               <tbody>
                 {list.data.map((e) => {
                   const rerun = e.arms.find((a) => a.result?.check.identical !== undefined)
+                  const { title, workload } = experimentTitle(e.title, e.arms[0]?.workload_key)
+                  const selected = picked.includes(e.id)
+                  const created = e.created_at ? new Date(e.created_at) : null
+                  const detail = [title ? `#${e.id}` : null, workload].filter(Boolean).join(' · ')
                   return (
-                    <tr key={e.id} className="border-t border-line hover:bg-slate-50">
-                      <td className="py-1.5">
+                    <tr key={e.id} data-selected={selected || undefined}>
+                      <td>
                         <input
                           type="checkbox"
                           aria-label={`Chọn lượt ${e.id} để so sánh`}
-                          checked={picked.includes(e.id)}
+                          checked={selected}
                           onChange={() => toggle(e.id)}
                           disabled={e.status !== 'done'}
                         />
                       </td>
-                      <td className="tabular-nums">{e.id}</td>
-                      <td className="whitespace-nowrap tabular-nums text-muted">{fmtDate(e.created_at)}</td>
-                      <td>
-                        <Link to={`/history/${e.id}`} className="text-brand hover:underline">
-                          {e.title}
+                      <td className="history-run">
+                        <Link to={`/history/${e.id}`} className="history-run-link">
+                          {title ?? `Lượt #${e.id}`}
+                          {detail && <span className="history-run-meta">{detail}</span>}
                         </Link>
                       </td>
-                      <td className="whitespace-nowrap">{kindLabel(e)}</td>
-                      <td className="whitespace-nowrap">
+                      <td className="history-date">
+                        {created && Number.isFinite(created.getTime()) ? (
+                          <time dateTime={e.created_at ?? undefined}>
+                            {dateFormat.format(created)}
+                            <span>{timeFormat.format(created)}</span>
+                          </time>
+                        ) : '—'}
+                      </td>
+                      <td className="history-kind">
+                        <span className="block">{kindLabel(e)}</span>
                         <ModeBadge mode={e.mode === 'verified' ? 'verified' : 'interactive'} />
                       </td>
-                      <td className="tabular-nums">{e.arms.length}</td>
-                      <td className="whitespace-nowrap tabular-nums">{e.injections ? `${e.injections} request` : '—'}</td>
-                      <td>
-                        <StatusBadge e={e} />
-                      </td>
-                      <td className="text-xs">
-                        {rerun ? (
+                      <td className="text-center tabular-nums">{e.arms.length}</td>
+                      <td className="whitespace-nowrap tabular-nums">{e.injections ? `${e.injections} yêu cầu` : <span className="text-muted">—</span>}</td>
+                      <td className="history-status">
+                        <StatusBadge e={e} className="block font-semibold" />
+                        {rerun && (
                           e.arms.every((a) => a.result?.check.identical) ? (
-                            <span className="text-ok">✓ trùng #{rerun.result?.check.rerun_of_experiment}</span>
+                            <span className="history-rerun text-ok">Trùng lượt #{rerun.result?.check.rerun_of_experiment}</span>
                           ) : (
-                            <span className="text-bad">✗ khác bản gốc</span>
+                            <span className="history-rerun text-bad">Khác lượt gốc</span>
                           )
-                        ) : (
-                          <span className="text-muted">—</span>
                         )}
                       </td>
                     </tr>
@@ -132,9 +163,9 @@ export function HistoryPage() {
                 })}
               </tbody>
             </table>
-          )}
-        </Card>
-      </div>
+          </TableScroll>
+        )}
+      </section>
     </div>
   )
 }

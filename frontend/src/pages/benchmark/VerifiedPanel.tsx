@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Card, Stat } from '../../components/ui'
+import { RunConfiguration } from '../../components/RunConfiguration'
+import { Card, Stat, TableScroll } from '../../components/ui'
+import { configurationOptionLabel, experimentLabel, workloadLabel } from '../../i18n/experiment'
 import { vi } from '../../i18n/vi'
 import { type ArmOut, type CompatRule, type ExperimentOut, api, labApi } from '../../services/api'
 import { Select } from './ExplorerPanel'
-import { FAMILY_LABEL, GROUP_LABEL, ms, num as fmt, pct } from './labels'
+import { GROUP_LABEL, ms, num as fmt, pct } from './labels'
 
 const METRIC_LABEL: Record<string, string> = {
   violations: 'Số vi phạm',
@@ -32,7 +34,7 @@ export function VerifiedPanel() {
   if (!compat.data || !workloads.data || !policies.data) return <Card>{vi.loading}</Card>
 
   return (
-    <div className="grid grid-cols-[380px_1fr] gap-6">
+    <div className="grid gap-5 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
       <div className="flex flex-col gap-6">
         <RunForm rules={compat.data} workloads={workloads.data} onCreated={setSelectedId} />
         <History selectedId={selectedId} onSelect={setSelectedId} />
@@ -78,7 +80,7 @@ function RunForm({ rules, workloads, onCreated }: {
     <Card title="Cấu hình">
       <div className="flex flex-col gap-3">
         <Select
-          label="Nhóm workload"
+          label="Nhóm tải đầu vào"
           value={group}
           all={null}
           onChange={(g) => {
@@ -89,24 +91,24 @@ function RunForm({ rules, workloads, onCreated }: {
           options={Object.entries(GROUP_LABEL).map(([value, label]) => ({ value, label }))}
         />
         <Select
-          label="Thuật toán · checkpoint · quan sát router/guard · mức"
+          label="Cấu hình thuật toán"
           value={ruleIdx}
           all={null}
           onChange={setRuleIdx}
           options={groupRules.map((r, i) => ({
             value: String(i),
-            label: `${r.policy} · ${FAMILY_LABEL[r.family]} · ${r.observer_router}/${r.observer_guard} · ${r.level}`,
+            label: configurationOptionLabel(r),
           }))}
         />
         {rule?.family !== 'none' && (
           <Select label="Seed checkpoint" value={seed} all={null} onChange={setSeed} options={['42', '43', '44', '45', '46']} />
         )}
         <Select
-          label="Workload"
+          label="Tải đầu vào"
           value={wkey}
           all={null}
           onChange={setWorkload}
-          options={groupWorkloads.map((w) => ({ value: w.key, label: `${w.key} (${w.n_requests.toLocaleString('vi-VN')} request)` }))}
+          options={groupWorkloads.map((w) => ({ value: w.key, label: `${workloadLabel(w.key, true) ?? w.key} · ${w.n_requests.toLocaleString('vi-VN')} yêu cầu` }))}
         />
         <p className="text-xs text-muted">
           {rule?.level === 'V'
@@ -146,7 +148,7 @@ function History({ selectedId, onSelect }: { selectedId: number | null; onSelect
                 selectedId === e.id ? 'bg-blue-50' : 'hover:bg-slate-50'
               }`}
             >
-              <span className="truncate">#{e.id} {e.title}</span>
+              <span className="truncate">#{e.id} {experimentLabel(e.title, e.arms[0]?.workload_key)}</span>
               <StatusBadge e={e} />
             </button>
           </li>
@@ -156,10 +158,10 @@ function History({ selectedId, onSelect }: { selectedId: number | null; onSelect
   )
 }
 
-export function StatusBadge({ e }: { e: ExperimentOut }) {
+export function StatusBadge({ e, className = 'ml-2' }: { e: ExperimentOut; className?: string }) {
   const map = { pending: ['Chờ', 'text-muted'], running: ['Đang chạy', 'text-warn'], done: ['Xong', 'text-ok'], failed: ['Lỗi', 'text-bad'] } as const
   const [label, cls] = map[e.status]
-  return <span className={`ml-2 shrink-0 text-xs ${cls}`}>{label}</span>
+  return <span className={`shrink-0 text-xs ${cls} ${className}`}>{label}</span>
 }
 
 function ExperimentView({ id }: { id: number }) {
@@ -170,8 +172,8 @@ function ExperimentView({ id }: { id: number }) {
   })
   const e = q.data
   if (!e) return <Card>{vi.loading}</Card>
-  if (e.status === 'failed') return <Card title={e.title ?? ''}><p className="text-sm text-bad">{e.error}</p></Card>
-  if (e.status !== 'done') return <Card title={e.title ?? ''}>Đang chạy simulator và kernel gốc để đối chiếu...</Card>
+  if (e.status === 'failed') return <Card title={experimentLabel(e.title, e.arms[0]?.workload_key)}><p className="text-sm text-bad">{e.error}</p></Card>
+  if (e.status !== 'done') return <Card title={experimentLabel(e.title, e.arms[0]?.workload_key)}>Đang chạy simulator và kernel gốc để đối chiếu...</Card>
   return (
     <div className="flex flex-col gap-6">
       {e.arms.map((a) => (
@@ -188,8 +190,16 @@ export function ArmView({ expId, arm }: { expId: number; arm: ArmOut }) {
   const kernel = c.kernel ?? { status: 'no_kernel' as const, mismatched_requests: null }
   return (
     <>
-      <Card title={`${arm.policy} · ${FAMILY_LABEL[arm.family]}${arm.seed ? ` seed ${arm.seed}` : ''} · ${arm.observer_router}/${arm.observer_guard} · ${arm.workload_key}`}>
-        <div className="grid grid-cols-4 gap-3">
+      <Card title="Kết quả mô phỏng">
+        <RunConfiguration
+          policy={arm.policy}
+          workloadKey={arm.workload_key}
+          router={arm.observer_router}
+          guard={arm.observer_guard}
+          family={arm.family}
+          seed={arm.seed}
+        />
+        <div className="metric-strip mt-4">
           <Stat label="Tỉ lệ vi phạm" value={pct(r.violation_rate)} hint={r.met_budget ? 'Đạt ngưỡng 0,5%' : 'Không đạt ngưỡng 0,5%'} />
           <Stat label="P99" value={ms(r.p99_ms)} hint={`P95 ${ms(r.p95_ms)} · mean ${ms(r.mean_ms)}`} />
           <Stat label="Override" value={pct(r.override_rate, 2)} hint={`${r.overrides.toLocaleString('vi-VN')} lần`} />
@@ -235,28 +245,30 @@ export function ArmView({ expId, arm }: { expId: number; arm: ArmOut }) {
           />
         </div>
         {c.paper && (
-          <table className="mt-4 w-full text-sm">
-            <thead className="text-left text-xs text-muted">
-              <tr>
-                <th className="py-1.5">Chỉ số</th>
-                <th>Demo</th>
-                <th>Paper</th>
-                <th>Chênh lệch</th>
-                <th>Tương đối</th>
-              </tr>
-            </thead>
-            <tbody className="tabular-nums">
-              {Object.entries(c.paper.metrics).map(([k, m]) => (
-                <tr key={k} className="border-t border-line">
-                  <td className="py-1.5">{METRIC_LABEL[k] ?? k}</td>
-                  <td>{num(m.ours)}</td>
-                  <td>{num(m.paper)}</td>
-                  <td>{m.abs === 0 ? '0' : m.abs.toExponential(2)}</td>
-                  <td>{m.rel === 0 ? '0' : m.rel.toExponential(1)}</td>
+          <TableScroll label="Đối chiếu với số liệu nghiên cứu" min="35rem">
+            <table className="mt-4 w-full text-sm">
+              <thead className="text-left text-xs text-muted">
+                <tr>
+                  <th className="py-1.5">Chỉ số</th>
+                  <th>Demo</th>
+                  <th>Paper</th>
+                  <th>Chênh lệch</th>
+                  <th>Tương đối</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="tabular-nums">
+                {Object.entries(c.paper.metrics).map(([k, m]) => (
+                  <tr key={k} className="border-t border-line">
+                    <td className="py-1.5">{METRIC_LABEL[k] ?? k}</td>
+                    <td>{num(m.ours)}</td>
+                    <td>{num(m.paper)}</td>
+                    <td>{m.abs === 0 ? '0' : m.abs.toExponential(2)}</td>
+                    <td>{m.rel === 0 ? '0' : m.rel.toExponential(1)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
         )}
       </Card>
     </>
@@ -264,10 +276,10 @@ export function ArmView({ expId, arm }: { expId: number; arm: ArmOut }) {
 }
 
 function CheckLine({ ok, na, warn, text }: { ok: boolean; na?: boolean; warn?: boolean; text: string }) {
-  const [icon, cls] = na ? ['–', 'text-muted'] : ok ? ['✓', 'text-ok'] : warn ? ['≈', 'text-warn'] : ['✗', 'text-bad']
+  const [status, cls] = na ? ['Không áp dụng', 'text-muted'] : ok ? ['Khớp', 'text-ok'] : warn ? ['Trong dung sai', 'text-warn'] : ['Có chênh lệch', 'text-bad']
   return (
-    <div className="flex gap-2">
-      <span className={`w-4 font-semibold ${cls}`}>{icon}</span>
+    <div className="flex flex-wrap gap-x-2 gap-y-1">
+      <span className={`font-semibold ${cls}`}>{status}</span>
       <span>{text}</span>
     </div>
   )

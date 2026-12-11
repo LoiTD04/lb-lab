@@ -18,22 +18,22 @@ export function ComparisonPage() {
         title="So sánh"
         subtitle={
           tab === 'fast'
-            ? 'Fast Comparison: tối đa 6 arm chạy batch trên cùng đoạn trace, kèm đối chiếu kernel gốc và số paper'
-            : 'Visual Comparison: chia đôi màn hình, hai thuật toán xử lý cùng chuỗi request theo thời gian thực'
+            ? 'Chạy tối đa sáu cấu hình trên cùng dữ liệu đầu vào.'
+            : 'Theo dõi cách hai thuật toán định tuyến cùng một chuỗi yêu cầu.'
         }
       />
-      <div className="flex gap-1 border-b border-line bg-panel px-8">
+      <div className="page-tabs">
         {TABS.map(([key, label]) => (
           <button
             key={key}
+            aria-pressed={tab === key}
             onClick={() => setParams({ tab: key })}
-            className={`border-b-2 px-3 py-2.5 text-sm ${tab === key ? 'border-brand font-medium text-brand' : 'border-transparent text-muted hover:text-ink'}`}
           >
             {label}
           </button>
         ))}
       </div>
-      <div className="p-6">{tab === 'fast' ? <FastPanel /> : <VisualPanel />}</div>
+      <div className="page-body">{tab === 'fast' ? <FastPanel /> : <VisualPanel />}</div>
     </div>
   )
 }

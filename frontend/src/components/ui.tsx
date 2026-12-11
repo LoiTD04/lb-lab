@@ -1,12 +1,12 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { vi } from '../i18n/vi'
 
 export type Mode = keyof typeof vi.modes
 
 const MODE_STYLE: Record<Mode, string> = {
-  benchmark: 'bg-slate-100 text-slate-700 ring-slate-300',
-  verified: 'bg-green-50 text-green-700 ring-green-300',
-  interactive: 'bg-amber-50 text-amber-700 ring-amber-300',
+  benchmark: 'bg-[#edf0f7] text-[#455372] ring-[#d9e1ef]',
+  verified: 'bg-[#e9f2ff] text-[#26539c] ring-[#ccdef9]',
+  interactive: 'bg-[#f2ebff] text-[#5a3b92] ring-[#dfd3f7]',
 }
 
 /** Huy hiệu chế độ: giao diện luôn cho biết đang ở Benchmark Replay, Verified hay Interactive. */
@@ -23,10 +23,10 @@ export function ModeBadge({ mode }: { mode: Mode }) {
 
 export function PageHeader({ title, subtitle, right }: { title: string; subtitle?: string; right?: ReactNode }) {
   return (
-    <header className="flex items-start justify-between gap-4 border-b border-line bg-panel px-8 py-5">
-      <div>
-        <h1 className="text-xl font-semibold">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
+    <header className="page-header">
+      <div className="min-w-0">
+        <h1>{title}</h1>
+        {subtitle && <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted">{subtitle}</p>}
       </div>
       {right}
     </header>
@@ -35,8 +35,8 @@ export function PageHeader({ title, subtitle, right }: { title: string; subtitle
 
 export function Card({ title, children, className = '' }: { title?: string; children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-xl border border-line bg-panel p-5 ${className}`}>
-      {title && <h2 className="mb-3 text-sm font-semibold text-ink">{title}</h2>}
+    <section className={`lab-card ${className}`}>
+      {title && <h2 className="mb-3 text-base font-semibold tracking-tight text-ink">{title}</h2>}
       {children}
     </section>
   )
@@ -44,10 +44,18 @@ export function Card({ title, children, className = '' }: { title?: string; chil
 
 export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   return (
-    <div className="rounded-xl border border-line bg-panel px-4 py-3">
-      <div className="text-xs text-muted">{label}</div>
-      <div className="mt-1 text-lg font-semibold tabular-nums">{value}</div>
+    <div className="stat-cell">
+      <div className="text-xs font-medium text-muted">{label}</div>
+      <div className="mt-1 text-[1.35rem] font-semibold leading-tight tabular-nums tracking-tight">{value}</div>
       {hint && <div className="mt-0.5 text-xs text-muted">{hint}</div>}
+    </div>
+  )
+}
+
+export function TableScroll({ label, min = '30rem', children }: { label: string; min?: string; children: ReactNode }) {
+  return (
+    <div className="table-scroll" role="region" aria-label={label} tabIndex={0} style={{ '--table-min': min } as CSSProperties}>
+      {children}
     </div>
   )
 }

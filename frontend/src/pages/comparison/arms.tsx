@@ -1,7 +1,8 @@
 /** Chọn arm (thuật toán · checkpoint · quan sát) trong ma trận tương thích, chọn workload/đoạn trace, preset. */
+import { configurationOptionLabel, workloadLabel } from '../../i18n/experiment'
 import type { CompatRule, FastArmIn, Workload } from '../../services/api'
 import { Select } from '../benchmark/ExplorerPanel'
-import { FAMILY_LABEL, GROUP_LABEL } from '../benchmark/labels'
+import { GROUP_LABEL } from '../benchmark/labels'
 
 /** Màu arm theo thứ tự cố định (bảng categorical đã kiểm bằng validator dataviz, nền trắng).
  *  Tương phản < 3:1 với 4 màu sau nên luôn kèm nhãn trực tiếp và bảng số. */
@@ -57,7 +58,7 @@ export function ArmPicker({ rules, group, value, onChange, label }: {
             ...(current ? [] : [{ value: '', label: 'Không hỗ trợ ở nhóm workload này, chọn lại' }]),
             ...groupRules.map((r) => ({
               value: key({ policy: r.policy, family: r.family, router: r.observer_router, guard: r.observer_guard }),
-              label: `${r.policy} · ${FAMILY_LABEL[r.family]} · ${r.observer_router}/${r.observer_guard} · ${r.level}`,
+              label: configurationOptionLabel(r),
             })),
           ]}
         />
@@ -95,9 +96,9 @@ export function SlicePicker({ workloads, value, onChange, fullAllowed = true }: 
   const wl = workloads.find((w) => w.key === value.workload_key)
   const maxMin = wl ? Math.floor(wl.duration_s / 60) : 0
   return (
-    <div className="grid grid-cols-[1fr_1.4fr_110px_130px] items-end gap-3">
+    <div className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_110px_130px]">
       <Select
-        label="Nhóm workload"
+        label="Nhóm tải đầu vào"
         value={value.group}
         all={null}
         onChange={(g) => {
@@ -107,11 +108,14 @@ export function SlicePicker({ workloads, value, onChange, fullAllowed = true }: 
         options={Object.entries(GROUP_LABEL).map(([v, l]) => ({ value: v, label: l }))}
       />
       <Select
-        label="Workload"
+        label="Tải đầu vào"
         value={value.workload_key}
         all={null}
         onChange={(k) => onChange({ ...value, workload_key: k, start_minute: 0 })}
-        options={groupWorkloads.map((w) => ({ value: w.key, label: `${w.key} (${w.n_requests.toLocaleString('vi-VN')} request, ${Math.round(w.duration_s / 60)} phút)` }))}
+        options={groupWorkloads.map((w) => ({
+          value: w.key,
+          label: `${workloadLabel(w.key, true) ?? w.key} · ${w.n_requests.toLocaleString('vi-VN')} yêu cầu · ${Math.round(w.duration_s / 60)} phút`,
+        }))}
       />
       <label className="flex flex-col gap-1 text-xs text-muted">
         Bắt đầu (phút)
@@ -189,7 +193,7 @@ export const PRESETS: Preset[] = [
   },
   {
     id: 'guard',
-    title: 'Guard override',
+    title: 'Guard đổi tuyến',
     group: 'guard2019',
     note: 'Cùng router, bật/tắt Runtime Guard: guard đổi server khi nào, có cứu được request khỏi trễ hạn không.',
     fast: [

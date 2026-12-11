@@ -1,8 +1,8 @@
 /** Nhãn hiển thị dùng chung cho trang Thực nghiệm. */
 export const GROUP_LABEL: Record<string, string> = {
-  guard2019: 'Azure 2019 · d08–d09',
-  temporal2019: 'Azure 2019 · d12–d14',
-  reserved2021: 'Azure 2021 · reserved',
+  guard2019: 'Azure 2019 · Ngày 08–09',
+  temporal2019: 'Azure 2019 · Ngày 12–14',
+  reserved2021: 'Azure 2021 · Cửa sổ dự trữ',
 }
 
 export const FAMILY_LABEL: Record<string, string> = {

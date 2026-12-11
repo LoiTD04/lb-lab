@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { checkpointLabel, workloadLabel } from '../../i18n/experiment'
 import type { CompatRule, PolicyInfo, Workload } from '../../services/api'
 import type { SessionConfig } from '../../services/session'
 import { GROUP_LABEL } from '../benchmark/labels'
@@ -60,7 +61,7 @@ export function ConfigPanel({ rules, policies, workloads, value, onApply }: {
   const maxMinutes = wl ? Math.floor(wl.duration_s / 60) : 0
 
   return (
-    <div className="grid grid-cols-[1.25fr_1fr_1.6fr_1fr_auto] items-end gap-3">
+    <div className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <Field label="Thuật toán">
         <select value={draft.policy} onChange={(e) => set({ policy: e.target.value })} className={SEL}>
           {policies.map((p) => {
@@ -79,6 +80,7 @@ export function ConfigPanel({ rules, policies, workloads, value, onApply }: {
           <select
             value={draft.router}
             disabled={policy.oracle_only}
+            aria-label="Quan sát của bộ định tuyến"
             title={policy.oracle_only ? `${policy.label} chỉ chạy với trạng thái thật (đúng như source)` : 'Quan sát của router'}
             onChange={(e) => set({ router: e.target.value, guard: policy.guard ? draft.guard : '-' })}
             className={SEL}
@@ -94,7 +96,7 @@ export function ConfigPanel({ rules, policies, workloads, value, onApply }: {
             })}
           </select>
           {policy.guard && (
-            <select value={draft.guard} onChange={(e) => set({ guard: e.target.value })} className={SEL} title="Quan sát của Runtime Guard (nâng cao: tạo OO/OE/EO/EE)">
+            <select aria-label="Quan sát của Runtime Guard" value={draft.guard} onChange={(e) => set({ guard: e.target.value })} className={SEL} title="Quan sát của Runtime Guard (nâng cao: tạo OO/OE/EO/EE)">
               {['O', 'E'].map((o) => {
                 const can = supported({ guard: o })
                 return (
@@ -108,9 +110,10 @@ export function ConfigPanel({ rules, policies, workloads, value, onApply }: {
         </div>
       </Field>
 
-      <Field label="Workload">
+      <Field label="Tải đầu vào">
         <div className="flex gap-1.5">
           <select
+            aria-label="Nhóm tải đầu vào"
             value={group}
             onChange={(e) => {
               setGroup(e.target.value)
@@ -125,19 +128,20 @@ export function ConfigPanel({ rules, policies, workloads, value, onApply }: {
               </option>
             ))}
           </select>
-          <select value={draft.workload_key} onChange={(e) => set({ workload_key: e.target.value })} className={SEL}>
+          <select aria-label="Tải đầu vào" value={draft.workload_key} onChange={(e) => set({ workload_key: e.target.value })} className={SEL}>
             {groupWorkloads.map((w) => (
               <option key={w.key} value={w.key}>
-                {w.key}
+                {workloadLabel(w.key, true) ?? w.key}
               </option>
             ))}
           </select>
         </div>
       </Field>
 
-      <Field label="Checkpoint">
+      <Field label="Checkpoint mô hình">
         <div className="flex gap-1.5">
           <select
+            aria-label="Checkpoint mô hình"
             value={draft.family}
             disabled={!policy.uses_model}
             title={policy.uses_model ? '' : 'Thuật toán này không dùng mạng DDQN'}
@@ -148,12 +152,12 @@ export function ConfigPanel({ rules, policies, workloads, value, onApply }: {
             {policy.uses_model &&
               ['oracle_l2', 'estimated_ft'].map((f) => (
                 <option key={f} value={f} disabled={!supported({ family: f })} title={supported({ family: f }) ? '' : NOT_SUPPORTED}>
-                  {f === 'oracle_l2' ? 'Oracle' : 'Est. FT'}
+                  {checkpointLabel(f)}
                 </option>
               ))}
           </select>
           {policy.uses_model && (
-            <select value={String(draft.seed)} onChange={(e) => set({ seed: Number(e.target.value) })} className={SEL} title="Seed">
+            <select aria-label="Seed" value={String(draft.seed)} onChange={(e) => set({ seed: Number(e.target.value) })} className={SEL} title="Seed">
               {[42, 43, 44, 45, 46].map((s) => (
                 <option key={s} value={s}>
                   {s}
@@ -173,8 +177,8 @@ export function ConfigPanel({ rules, policies, workloads, value, onApply }: {
         Áp dụng
       </button>
 
-      <div className="col-span-5 flex flex-wrap items-center gap-3 text-xs text-muted">
-        <span>Đoạn trace:</span>
+      <div className="sm:col-span-full flex flex-wrap items-center gap-3 text-xs text-muted">
+        <span>Đoạn mô phỏng</span>
         <label className="flex items-center gap-1">
           từ phút
           <input
@@ -203,8 +207,8 @@ export function ConfigPanel({ rules, policies, workloads, value, onApply }: {
         </label>
         {wl && (
           <span>
-            Workload dài {Math.round(wl.duration_s / 60)} phút mô phỏng, {wl.n_requests.toLocaleString('vi-VN')} request.
-            Đoạn không bắt đầu từ phút 0 sẽ tính là Interactive Simulation.
+            Mã tải đầu vào <code className="break-all">{wl.key}</code>. Dữ liệu dài {Math.round(wl.duration_s / 60)} phút mô phỏng, {wl.n_requests.toLocaleString('vi-VN')} yêu cầu.
+            Đoạn không bắt đầu từ phút 0 sẽ thuộc chế độ Mô phỏng tương tác.
           </span>
         )}
       </div>
@@ -212,11 +216,11 @@ export function ConfigPanel({ rules, policies, workloads, value, onApply }: {
   )
 }
 
-const SEL = 'w-full rounded-md border border-line bg-panel px-2 py-1.5 text-sm text-ink disabled:bg-slate-50 disabled:text-muted'
+const SEL = 'min-w-0 w-full rounded-md border border-line bg-panel px-2 py-1.5 text-sm text-ink disabled:bg-slate-50 disabled:text-muted'
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label className="flex flex-col gap-1 text-xs text-muted">
+    <label className="flex min-w-0 flex-col gap-1 text-xs text-muted">
       {label}
       {children}
     </label>

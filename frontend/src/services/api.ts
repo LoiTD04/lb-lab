@@ -105,7 +105,14 @@ export interface BenchmarkSummary {
   met_budget?: number
 }
 
-export type BenchmarkFilter = { family_group: string; day?: string; seed?: string }
+export type BenchmarkFilter = {
+  family_group: string
+  day?: string
+  seed?: string
+  method?: string
+  family?: string
+  workload_key?: string
+}
 
 // ---------- Verified Simulation ----------
 export interface PolicyInfo {

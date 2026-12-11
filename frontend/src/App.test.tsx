@@ -23,8 +23,9 @@ describe('App', () => {
     }
   })
 
-  it('trang Mô phỏng có huy hiệu chế độ', () => {
+  it('trang Mô phỏng có tiêu đề và mục cấu hình', () => {
     renderAt('/simulation')
-    expect(screen.getByText('Verified Simulation')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Mô phỏng' })).toBeInTheDocument()
+    expect(screen.getByText('Cấu hình mô phỏng')).toBeInTheDocument()
   })
 })
