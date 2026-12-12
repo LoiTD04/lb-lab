@@ -242,8 +242,8 @@ export function ArmView({ expId, arm }: { expId: number; arm: ArmOut }) {
                 : c.paper.exact
                   ? `Trùng số tham chiếu của paper (${c.paper_source}). Chênh lệch còn lại ≤ 1e-9 là do làm tròn khi ghi CSV.`
                   : c.paper.within_tolerance
-                    ? `Chênh lệch so với số liệu bài báo (${c.paper_source}). Sai số tương đối của Mean, P95 và P99 đều dưới 0,1%.`
-                    : `So với số liệu bài báo (${c.paper_source}), ít nhất một chỉ số Mean, P95 hoặc P99 có sai số tương đối từ 0,1% trở lên.`
+                    ? `Chênh lệch so với số liệu bài báo (${c.paper_source}). Sai số tương đối của Mean, P95 và P99 đều dưới 1%.`
+                    : `So với số liệu bài báo (${c.paper_source}), ít nhất một chỉ số Mean, P95 hoặc P99 có sai số tương đối từ 1% trở lên.`
             }
           />
         </div>

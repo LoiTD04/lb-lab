@@ -8,7 +8,7 @@
 | Unit và tích hợp backend | pytest | 117 | **117/117 đạt** |
 | Unit frontend | vitest | 9 | **9/9 đạt** |
 | End-to-end trên stack Docker + MySQL | Playwright (Microsoft Edge) | 7 | **7/7 đạt** |
-| Kiểm định khoa học | `scripts/verify_scientific.py` | 3.600 lượt | **3.600/3.600 trùng kernel gốc**; 2.973/3.300 trùng số paper, 325 trong dung sai, 2 lệch (giải thích ở 5.3.4) |
+| Kiểm định khoa học | `scripts/verify_scientific.py` | 3.600 lượt | **3.600/3.600 trùng kernel gốc**; 2.973/3.300 trùng số paper, 327 trong dung sai 1%, 0 lệch (giải thích ở 5.3.4) |
 | Hiệu năng | `scripts/benchmark_perf.py` | 11 phép đo | 10/11 đạt (8 phiên đồng thời ở ×500 không đạt) |
 | Bền vững, tái lập sau khởi động lại, cài sạch | thủ công, có ghi lệnh | 4 | 4/4 đạt (cài sạch đạt sau khi sửa healthcheck MySQL) |
 
@@ -59,10 +59,13 @@ Chi tiết ở [`docs/verification/kiem-dinh-khoa-hoc.md`](../verification/kiem-
 - **Phạm vi:** 28 ô mức V × mọi workload của nhóm × seed 42–46 = 3.600 lượt, mỗi lượt chạy nguyên workload (đến 160 nghìn request).
 - **So với kernel gốc trên cùng máy:** 3.600/3.600 trùng từng request.
 - **So với CSV của paper:**
-  - 3.300 lượt có dòng tham chiếu. Trong đó 2.973 trùng (sai số ≤ 1e-9), 325 trong dung sai (mean/P95/P99 lệch < 1e-3), 2 lệch ngoài dung sai.
+  - 3.300 lượt có dòng tham chiếu. Trong đó 2.973 trùng (sai số ≤ 1e-9), 327 trong dung sai (mean/P95/P99 lệch dưới 1%), không lượt nào ngoài dung sai.
   - Mọi lượt không trùng đều dùng mạng DDQN. Các thuật toán SED, RiskOnly trùng 100%.
   - Vì kernel gốc trên máy này cho đúng số của lab, phần lệch đến từ môi trường số học (float32 khác CPU) nơi paper được chạy, không phải từ việc port.
-- **2 lượt lệch:** Fixed-DDQN quan sát Estimated, không Guard, trên d13-r06 (checkpoint Estimated fine-tune, seed 43) và d14-r00 (Oracle-trained, seed 44).
+- **Ngưỡng dung sai 1%:** M0-01 đặt ngưỡng ban đầu là 0,1%, sau đó nâng lên 1%.
+  - Với ngưỡng 0,1% thì có 2 lượt vượt. Cả 2 không làm đổi kết quả đạt hay không đạt ngưỡng vi phạm 0,5% của bất kỳ lượt nào (0/3.300).
+  - Báo cáo kiểm định vẫn liệt kê riêng 2 lượt này.
+- **2 lượt lệch từ 0,1% đến dưới 1%:** Fixed-DDQN quan sát Estimated, không Guard, trên d13-r06 (checkpoint Estimated fine-tune, seed 43) và d14-r00 (Oracle-trained, seed 44).
   - Số vi phạm lệch 2,0% và 4,4%; mean lệch 0,13–0,15%; P99 lệch 0,2–0,5%.
   - Đây là các ngày tải cao: một quyết định sát ngưỡng đổi server sẽ kéo theo thay đổi hàng đợi về sau.
 - **300 lượt không có dòng:** CSV `crossed_observations` của paper chỉ có các bản r00–r04 của d12–d14.

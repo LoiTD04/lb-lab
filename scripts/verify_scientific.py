@@ -27,7 +27,8 @@ sys.path.insert(0, str(ROOT / "backend"))
 OUT = ROOT / "docs" / "verification"
 SEEDS = (42, 43, 44, 45, 46)
 FIELDS = ["group", "policy", "family", "router", "guard", "workload", "seed", "n", "violation_rate", "p99_ms",
-          "kernel", "kernel_mismatch", "paper", "paper_source", "max_rel", "runtime_s"]
+          "kernel", "kernel_mismatch", "paper", "paper_source", "max_rel", "tol_rel", "budget_flip", "runtime_s"]
+BUDGET = .005  # ngưỡng tỷ lệ vi phạm của paper (met_budget = violation_rate <= 0,5%)
 
 
 def jobs():
@@ -54,11 +55,28 @@ def run_one(j: dict) -> dict:
             "kernel": out["kernel"]["status"], "kernel_mismatch": out["kernel"].get("mismatched_requests"),
             "paper": status, "paper_source": out["paper_source"],
             "max_rel": max((m["rel"] for m in p["metrics"].values()), default=0.) if p else None,
+            # sai số lớn nhất của mean/P95/P99, là đại lượng dùng để xét dung sai
+            "tol_rel": p["tol_rel"] if p else None,
+            # lượt có đổi kết quả đạt/không đạt ngưỡng vi phạm 0,5% so với paper không
+            "budget_flip": ((s["violation_rate"] <= BUDGET) != (p["metrics"]["violation_rate"]["paper"] <= BUDGET))
+            if p and "violation_rate" in p["metrics"] else None,
             "runtime_s": round(time.perf_counter() - t, 3)}
+
+
+def pct(x: float) -> str:
+    return f"{x * 100:g}".replace(".", ",") + "%"
+
+
+def strict_band(rows: list[dict]) -> list[dict]:
+    """Lượt nằm trong dung sai hiện hành nhưng lệch từ ngưỡng chặt cũ (0,1%) trở lên."""
+    from app.engine.reference import STRICT_REL_TOL
+    return [r for r in rows if r["paper"] == "within_tolerance" and r["tol_rel"] is not None
+            and r["tol_rel"] >= STRICT_REL_TOL]
 
 
 def explain(rows: list[dict]) -> list[str]:
     """Đoạn giải thích sinh từ dữ liệu thật (không viết cứng kết luận)."""
+    from app.engine.reference import REL_TOL, STRICT_REL_TOL
     off = [r for r in rows if r["paper"] in ("within_tolerance", "differs")]
     pols = sorted({r["policy"] for r in off})
     nn = sorted({r["policy"] for r in rows if r["family"] == "none"})
@@ -77,8 +95,17 @@ def explain(rows: list[dict]) -> list[str]:
                 "`docs/acceptance/M0-01-reproduction.md`."]
     bad = [r for r in rows if r["paper"] == "differs"]
     if bad:
-        out += ["", f"{len(bad)} lượt lệch ngoài dung sai (mean/P95/P99 lệch ≥ 1e-3) đều có kernel gốc trùng từng "
-                "request; chi tiết ở mục *Lượt cần chú ý*."]
+        out += ["", f"{len(bad)} lượt lệch ngoài dung sai (mean/P95/P99 lệch ≥ {pct(REL_TOL)}) đều có kernel gốc "
+                "trùng từng request; chi tiết ở mục *Lượt cần chú ý*."]
+    band = strict_band(rows)
+    flips = [r for r in rows if r["paper"] != "no_row" and r["budget_flip"]]
+    out += ["", f"Ngưỡng dung sai là {pct(REL_TOL)} (trước đây {pct(STRICT_REL_TOL)}, đặt ở M0-01). "
+            f"Với ngưỡng chặt {pct(STRICT_REL_TOL)}, có {len(band)} lượt nằm trong khoảng "
+            f"{pct(STRICT_REL_TOL)}–{pct(REL_TOL)}" + (f" ({', '.join(sorted({r['policy'] for r in band}))}, "
+                                                        f"liệt kê ở mục *Lượt cần chú ý*)" if band else "") + ". "
+            f"Số lượt đổi kết quả đạt/không đạt ngưỡng vi phạm {pct(BUDGET)} so với paper: **{len(flips)}**"
+            + (" trên tổng số lượt có dòng tham chiếu, nên độ lệch không làm đổi kết luận đạt ngưỡng của lượt nào."
+               if not flips else ".")]
     nr = [r for r in rows if r["paper"] == "no_row"]
     if nr:
         out += ["", f"{len(nr)} lượt không có dòng tham chiếu: CSV của paper không chứa tổ hợp workload/seed đó "
@@ -87,7 +114,17 @@ def explain(rows: list[dict]) -> list[str]:
     return out
 
 
+def blas_arch() -> str:
+    """Nhân OpenBLAS thực sự được nạp, để báo cáo ghi rõ môi trường số học."""
+    import numpy  # noqa: F401  nạp BLAS của numpy
+    import scipy.linalg  # noqa: F401  nạp BLAS của scipy (numba gọi np.dot qua đây)
+    from threadpoolctl import threadpool_info
+    return ", ".join(sorted({f"OpenBLAS {i.get('version')} nhân {i.get('architecture')}" for i in threadpool_info()
+                             if i.get("internal_api") == "openblas"})) or "không rõ BLAS"
+
+
 def report(rows: list[dict], elapsed: float) -> str:
+    from app.engine.reference import REL_TOL
     cells = defaultdict(list)
     for r in rows:
         cells[(r["group"], r["policy"], r["family"], r["router"], r["guard"])].append(r)
@@ -101,7 +138,8 @@ def report(rows: list[dict], elapsed: float) -> str:
         "# Báo cáo kiểm định khoa học",
         "",
         f"*Sinh tự động bởi `scripts/verify_scientific.py` lúc {datetime.now():%d/%m/%Y %H:%M}. "
-        f"Máy: {platform.processor() or platform.machine()}, {os.cpu_count()} luồng, Python {platform.python_version()}. "
+        f"Máy: {platform.processor() or platform.machine()}, {os.cpu_count()} luồng, Python {platform.python_version()}, "
+        f"{blas_arch()} (OPENBLAS_CORETYPE={os.environ.get('OPENBLAS_CORETYPE', 'tự chọn')}). "
         f"Thời gian chạy: {elapsed / 60:.1f} phút.*",
         "",
         "## Phạm vi",
@@ -110,7 +148,8 @@ def report(rows: list[dict], elapsed: float) -> str:
         "1. chạy kernel gốc của source nghiên cứu (commit 9912db6) trên cùng máy và so **từng request** "
         "(server được chọn, latency, rủi ro...);",
         "2. so 9 chỉ số tổng hợp với dòng tương ứng trong CSV kết quả của paper. "
-        "\"Trùng\" = sai số tương đối ≤ 1e-9 (CSV làm tròn khi ghi); \"trong dung sai\" = mean/P95/P99 lệch < 1e-3.",
+        "\"Trùng\" = sai số tương đối ≤ 1e-9 (CSV làm tròn khi ghi); "
+        f"\"trong dung sai\" = mean/P95/P99 lệch dưới {pct(REL_TOL)}.",
         "",
         "## Tổng hợp",
         "| Chỉ tiêu | Kết quả |",
@@ -119,7 +158,7 @@ def report(rows: list[dict], elapsed: float) -> str:
         f"| Trùng kernel gốc từng request | **{k_ok}/{total}** |",
         f"| Có dòng tham chiếu trong CSV paper | {len(with_row)}/{total} |",
         f"| Trùng số paper (≤ 1e-9) | **{exact}/{len(with_row)}** ({exact / max(len(with_row), 1):.1%}) |",
-        f"| Trong dung sai (< 1e-3) | {within}/{len(with_row)} |",
+        f"| Trong dung sai (< {pct(REL_TOL)}) | {within}/{len(with_row)} |",
         f"| Lệch ngoài dung sai | {differs}/{len(with_row)} |",
         "",
         *explain(rows),
@@ -145,6 +184,14 @@ def report(rows: list[dict], elapsed: float) -> str:
         for r in bad:
             lines.append(f"| {r['group']} | {r['policy']} | {r['router']}/{r['guard']} | {r['workload']} | {r['seed']} | "
                          f"{r['kernel']} | {r['paper']} | {r['max_rel']} |")
+    band = strict_band(rows)
+    if band:
+        lines += ["", "### Lượt trong dung sai nhưng lệch từ 0,1% trở lên", "",
+                  "| Nhóm | Thuật toán | Checkpoint | Quan sát | Workload | Seed | Lệch mean/P95/P99 lớn nhất | Đổi đạt ngưỡng 0,5% |",
+                  "|---|---|---|---|---|---|---|---|"]
+        for r in band:
+            lines.append(f"| {r['group']} | {r['policy']} | {r['family']} | {r['router']}/{r['guard']} | {r['workload']} | "
+                         f"{r['seed']} | {pct(round(r['tol_rel'], 4))} | {'có' if r['budget_flip'] else 'không'} |")
     lines += ["", "Dữ liệu từng lượt: [`verification-runs.csv`](verification-runs.csv)."]
     return "\n".join(lines) + "\n"
 
@@ -160,7 +207,8 @@ def main() -> int:
     args = ap.parse_args()
     if args.from_csv:
         conv = {"seed": lambda v: int(v) if v else None, "n": int, "violation_rate": float, "p99_ms": float,
-                "max_rel": lambda v: float(v) if v else None, "runtime_s": float}
+                "max_rel": lambda v: float(v) if v else None, "tol_rel": lambda v: float(v) if v else None,
+                "budget_flip": lambda v: {"True": True, "False": False}.get(v), "runtime_s": float}
         with (OUT / "verification-runs.csv").open(encoding="utf-8") as f:
             rows = [{k: conv.get(k, str)(v) for k, v in r.items()} for r in csv.DictReader(f)]
         (OUT / "kiem-dinh-khoa-hoc.md").write_text(report(rows, args.elapsed_min * 60), encoding="utf-8")

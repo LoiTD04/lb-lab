@@ -48,7 +48,20 @@ Output và log nằm ở `lb-lab/work/m0/`.
 ## Hệ quả cho demo (đề xuất, chờ duyệt)
 1. **Chuẩn "Verified" của demo = SimCore trùng tuyệt đối với kernel gốc chạy trên cùng máy.** Đây là phép so sánh tất định, kiểm được từng request.
 2. **So với số paper:** hiển thị kèm độ lệch. Coi là khớp khi chênh lệch tương đối dưới 10⁻³ ở mean, P95, P99; các dòng còn lại gắn nhãn "lệch do môi trường số học, xem M0-01". Mức tổng hợp theo arm luôn khớp.
-3. Giữ BLAS mặc định (Haswell). Không ép `OPENBLAS_CORETYPE`, vì không có nhân nào khớp toàn bộ.
+   - *Cập nhật 12/12/2026:* ngưỡng được nâng lên **1%** (`REL_TOL = 1e-2` trong `backend/app/engine/reference.py`).
+   - Với ngưỡng cũ 10⁻³, có 2/3.300 lượt (Fixed-DDQN không Guard, temporal) vượt ngưỡng: d13_r06 seed 43 với P99 lệch 0,54%, và d14_r00 seed 44 với P99 lệch 0,21%. Cả hai không đổi kết quả đạt hay không đạt ngưỡng vi phạm 0,5%.
+   - Báo cáo kiểm định vẫn liệt kê riêng các lượt lệch từ 0,1% trở lên.
+3. Giữ BLAS mặc định: OpenBLAS tự chọn nhân theo CPU, trên máy kiểm định là Haswell. Không đổi sang nhân khác để "đuổi" số paper, vì không nhân nào khớp toàn bộ.
+   - *Ghi chú 11–12/12/2026:* đã thử cố định `OPENBLAS_CORETYPE=Haswell`, rồi bỏ.
+   - Kết quả thử trên máy này:
+     - Không đổi gì: chạy lại 3.600 lượt trùng bản trước ở từng giá trị, và container Linux ra cùng số.
+     - Ép nhân Zen (máy AMD): OpenBLAS vẫn dùng nhân Haswell.
+     - Ép nhân Sandybridge: d14_r00 đổi thành 1171. Điều này cho thấy nhân BLAS quyết định phần lệch.
+   - Lý do bỏ:
+     - Lợi ích chỉ có trên máy AVX-512, và chưa kiểm chứng được.
+     - Có rủi ro: máy không có AVX2 bị ép nhân Haswell sẽ tắt ngang. Ép nhân AVX-512 trên máy này cũng làm tiến trình tắt im lặng.
+     - Dung sai đã nâng lên 1%.
+   - Script kiểm định vẫn ghi nhân BLAS thực tế vào đầu báo cáo.
 
 ## Bổ sung: d08–09 (đánh giá guard và fine-tuning), không cần dữ liệu thô Azure
 Script `scripts/m0/replay_d0809.py` gọi trực tiếp kernel gốc. Đầu vào là workload d08–09, bank sinh từ `train_d01_d07.csv` và checkpoint trong release. Bước staging của tác giả (cần dữ liệu thô) được bỏ qua. SED-P95 không chạy vì cần percentile p75 từ dữ liệu thô.

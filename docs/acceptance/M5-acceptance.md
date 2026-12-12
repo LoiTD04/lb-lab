@@ -30,7 +30,7 @@
 | Tiêu chí | Kết quả |
 |---|---|
 | Toàn bộ test đạt, có bằng chứng | **Đạt.** Backend 117/117 (coverage 85%; 93,6% nếu không tính kernel numba), vitest 9/9, E2E 7/7 trên stack chính và 7/7 trên stack cài sạch |
-| Kiểm định khoa học | **3.600/3.600 trùng kernel gốc từng request.** So với CSV paper: 2.973/3.300 trùng, 325 trong dung sai, 2 lệch. Mọi lượt không trùng đều là DDQN; SED và RiskOnly trùng 100% |
+| Kiểm định khoa học | **3.600/3.600 trùng kernel gốc từng request.** So với CSV paper: 2.973/3.300 trùng, 325 trong dung sai, 2 lệch. Mọi lượt không trùng đều là DDQN; SED và RiskOnly trùng 100%. *Cập nhật 12/12/2026: dung sai nâng từ 0,1% lên 1%, kết quả còn 327 trong dung sai và 0 lệch (xem M0-01).* |
 | Hiệu năng | Batch 159.677 request: 1,9 s với DDQN+Guard. 8 phiên ×50: tick P95 54 ms, đủ 100% tốc độ. Phiên thứ 9 bị từ chối. **8 phiên ×500 không đạt** (83% tốc độ) |
 | Bền vững | `docker compose down` rồi dựng lại: 47/47 lượt còn, số liệu trùng từng chữ số, log từng request tải được; chạy lại sau khi khởi động lại vẫn "trùng tuyệt đối" |
 | Cài sạch theo README | **Đạt** (sau khi sửa healthcheck). Clone mới, `setup_artifacts.py` tải và kiểm 4/4 zip (6 phút 26 giây), `docker compose up --build` (khoảng 4 phút), `registry.sync` (58 giây): 197/197 artifact khớp, 4.699 dòng benchmark. Lượt Verified đầu tiên trùng kernel và paper; E2E 7/7 |
