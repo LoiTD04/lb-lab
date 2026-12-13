@@ -1,6 +1,8 @@
 import numpy as np
+from sqlalchemy import select
 
 from app.core.config import get_settings
+from app.models import Function
 from app.registry import checkpoints, workloads
 from tests.conftest import needs_artifacts
 
@@ -33,13 +35,16 @@ def test_workload_2019_slo_rule():
     assert abs(workloads.summarize(data)["offered_load"] - 0.6) < 0.01
 
 
-def test_api(client):
+def test_api(client, synced_session):
     assert client.get("/api/health").json() == {"status": "ok"}
     summary = client.get("/api/artifacts").json()
     assert summary["mismatches"] == [] and summary["by_status"].get("ok", 0) > 0
     assert len(client.get("/api/workloads", params={"group": "temporal2019"}).json()) == 30
-    fns = client.get("/api/functions", params={"dataset": "2019"}).json()
-    assert {f["complexity"] for f in fns} == {"light", "medium", "heavy"}
+    # Danh mục hàm không còn API riêng (phiên mô phỏng gửi qua WebSocket) nhưng vẫn phải đủ ba nhóm
+    Session, _ = synced_session
+    with Session() as db:
+        groups = set(db.scalars(select(Function.complexity).where(Function.dataset == "2019")))
+    assert groups == {"light", "medium", "heavy"}
     cks = client.get("/api/checkpoints").json()
     assert all(c["verified"] for c in cks) and len(cks) == 10
     assert any(r["level"] == "V" for r in client.get("/api/compat", params={"group": "guard2019"}).json())

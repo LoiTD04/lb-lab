@@ -99,6 +99,11 @@ test('Tổng quan hiện trạng thái phiên gần nhất', async ({ page }) =>
   await page.getByText('Công cụ nâng cao', { exact: true }).click()
   await expect(checkArtifacts).toBeVisible()
   await expect(tasks).toBeVisible()
+  // Bấm nhầm rồi chọn Hủy thì không được kiểm lại
+  page.once('dialog', (d) => d.dismiss())
+  await checkArtifacts.click()
+  await expect(checkArtifacts).toHaveText('Kiểm lại artifact')
+  await expect(page.getByText('Đã kiểm xong.')).toBeHidden()
 })
 
 test('Thực nghiệm: Benchmark Explorer và Verified Simulation', async ({ page }) => {

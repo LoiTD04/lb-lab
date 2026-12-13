@@ -13,15 +13,6 @@ export interface Workload {
   verified: boolean
 }
 
-export interface FunctionInfo {
-  dataset: string
-  func_id: string
-  complexity: 'light' | 'medium' | 'heavy'
-  est_p50: number
-  est_p99: number
-  slo: number | null
-  share: number
-}
 
 export interface Checkpoint {
   id: number
@@ -61,7 +52,6 @@ export const api = {
   health: () => get<{ status: string }>('/health'),
   artifacts: () => get<ArtifactSummary>('/artifacts'),
   workloads: (group?: string) => get<Workload[]>('/workloads', group ? { group } : undefined),
-  functions: (dataset = '2019') => get<FunctionInfo[]>('/functions', { dataset }),
   checkpoints: () => get<Checkpoint[]>('/checkpoints'),
   compat: (group?: string) => get<CompatRule[]>('/compat', group ? { group } : undefined),
 }

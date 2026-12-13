@@ -1,4 +1,5 @@
-"""API tra cứu tài nguyên thực nghiệm: artifact, workload, hàm, checkpoint, ma trận tương thích."""
+"""API tra cứu tài nguyên thực nghiệm: artifact, workload, checkpoint, ma trận tương thích.
+Danh sách hàm cho phiên mô phỏng được gửi qua WebSocket (app/session), không qua API này."""
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -6,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.api import schemas
 from app.core.config import get_settings
 from app.core.db import get_db
-from app.models import ArtifactFile, Checkpoint, CompatRule, Function, Workload
+from app.models import ArtifactFile, Checkpoint, CompatRule, Workload
 from app.registry import sync
 
 router = APIRouter(prefix="/api", tags=["registry"])
@@ -24,14 +25,6 @@ def artifact_summary(db: Session = Depends(get_db)):
                                    mismatches=list(bad))
 
 
-@router.get("/artifacts/files", response_model=list[schemas.ArtifactFileOut])
-def artifact_files(status: str | None = None, db: Session = Depends(get_db)):
-    q = select(ArtifactFile).where(ArtifactFile.release == get_settings().release)
-    if status:
-        q = q.where(ArtifactFile.status == status)
-    return db.scalars(q.order_by(ArtifactFile.path)).all()
-
-
 @router.post("/artifacts/sync")
 def artifact_sync(db: Session = Depends(get_db)):
     """Kiểm lại checksum và nạp lại registry (mất khoảng 1 phút)."""
@@ -46,11 +39,6 @@ def list_workloads(group: str | None = None, dataset: str | None = None, db: Ses
     if dataset:
         q = q.where(Workload.dataset == dataset)
     return db.scalars(q.order_by(Workload.key)).all()
-
-
-@router.get("/functions", response_model=list[schemas.FunctionOut])
-def list_functions(dataset: str = "2019", db: Session = Depends(get_db)):
-    return db.scalars(select(Function).where(Function.dataset == dataset).order_by(Function.est_p50)).all()
 
 
 @router.get("/checkpoints", response_model=list[schemas.CheckpointOut])

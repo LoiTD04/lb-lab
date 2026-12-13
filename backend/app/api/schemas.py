@@ -19,16 +19,6 @@ class WorkloadOut(ORM):
     verified: bool
 
 
-class FunctionOut(ORM):
-    dataset: str
-    func_id: str
-    complexity: str
-    est_p50: float
-    est_p99: float
-    slo: float | None
-    share: float
-
-
 class CheckpointOut(ORM):
     id: int
     family: str
@@ -54,11 +44,3 @@ class ArtifactSummary(BaseModel):
     total: int
     by_status: dict[str, int]
     mismatches: list[str]
-
-
-class ArtifactFileOut(ORM):
-    path: str
-    bytes: int
-    status: str
-    reference: str
-    sha256_actual: str

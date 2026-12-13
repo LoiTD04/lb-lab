@@ -167,7 +167,10 @@ function ResourceTools() {
       <div className="mt-4 flex flex-wrap items-start gap-6 border-t border-line pt-4">
         <div className="flex flex-col gap-2">
           <button
-            onClick={() => sync.mutate()}
+            onClick={() => {
+              // Kiểm lại mất khoảng 1 phút và nạp lại danh mục: hỏi trước để tránh bấm nhầm khi đang trình bày
+              if (window.confirm('Kiểm lại toàn bộ artifact và nạp lại danh mục? Việc này mất khoảng 1 phút.')) sync.mutate()
+            }}
             disabled={sync.isPending}
             className="w-fit rounded-md border border-line px-3 py-1.5 text-sm hover:border-brand disabled:opacity-50"
           >
