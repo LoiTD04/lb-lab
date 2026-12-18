@@ -33,7 +33,7 @@ export function PageHeader({ title, subtitle, right }: { title: string; subtitle
   )
 }
 
-export function Card({ title, children, className = '' }: { title?: string; children: ReactNode; className?: string }) {
+export function Card({ title, children, className = '' }: { title?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={`lab-card ${className}`}>
       {title && <h2 className="mb-3 text-base font-semibold tracking-tight text-ink">{title}</h2>}

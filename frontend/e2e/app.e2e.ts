@@ -80,7 +80,7 @@ test('Tổng quan hiện trạng thái phiên gần nhất', async ({ page }) =>
   await page.goto('/')
   await expect(page.getByText('Máy chủ A')).toBeVisible({ timeout: 10_000 })
   await expect(page.getByText('Máy chủ C')).toBeVisible()
-  await expect(page.getByText('Dữ liệu thực nghiệm đã sẵn sàng.')).toBeVisible()
+  await expect(page.getByText('Khớp SHA256', { exact: true })).toBeVisible()
   await expect(page.getByText('Đang tải...')).toHaveCount(0)
   const latest = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Phiên mô phỏng gần nhất' }) })
   await expect(latest.getByText('Azure 2019 · Ngày 08')).toBeVisible()

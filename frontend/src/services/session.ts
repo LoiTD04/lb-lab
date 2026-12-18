@@ -231,6 +231,7 @@ function useSocket(path: string, configure: object | null, onMessage: (msg: any)
 function useControls(send: (m: object) => void) {
   const [playing, setPlaying] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [injectionMarks, setInjectionMarks] = useState<{ t: number; count: number }[]>([])
   const [injections, setInjections] = useState(0)
   const [saved, setSaved] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
@@ -269,9 +270,16 @@ function useControls(send: (m: object) => void) {
       case 'hello':
         setPlaying(false)
         setInjections(0)
+        setInjectionMarks([])
         setSaved(null)
         return false
       case 'injected':
+        setInjectionMarks(prev => {
+          const { t, req_ids } = msg.injection
+          const last = prev.at(-1)
+          if (last && last.t === t) return [...prev.slice(0, -1), { t, count: last.count + req_ids.length }]
+          return [...prev, { t, count: req_ids.length }].slice(-100)
+        })
         setInjections((n) => n + 1)
         return true
       case 'saved':
@@ -285,7 +293,7 @@ function useControls(send: (m: object) => void) {
     }
     return false
   }
-  return { playing, setPlaying, error, injections, saved, saving, actions, common }
+  return { playing, setPlaying, error, injections, injectionMarks, saved, saving, actions, common }
 }
 
 export function useSimSession(config: SessionConfig | null) {
@@ -314,6 +322,7 @@ export function useSimSession(config: SessionConfig | null) {
     log: side.log,
     inspected: side.inspected,
     injections: ctl.injections,
+    injectionMarks: ctl.injectionMarks,
     saved: ctl.saved,
     saving: ctl.saving,
     actions: {
@@ -378,6 +387,7 @@ export function useCompareSession(pair: { left: SessionConfig; right: SessionCon
     log: s.log,
     inspected: s.inspected,
     injections: ctl.injections,
+    injectionMarks: ctl.injectionMarks,
     saved: ctl.saved,
     saving: ctl.saving,
     actions: {

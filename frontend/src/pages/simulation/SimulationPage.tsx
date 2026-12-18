@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { Link, useMatch } from 'react-router-dom'
 import { AXIS, Chart } from '../../components/Chart'
 import { Card, ModeBadge, PageHeader, Stat, TableScroll } from '../../components/ui'
 import { workloadLabel } from '../../i18n/experiment'
@@ -26,12 +26,36 @@ export const DEFAULT_CONFIG: SessionConfig = {
 const SPEEDS = [0.5, 1, 2, 5, 10, 25, 50]
 const ADVANCED_SPEEDS = [100, 200, 500]
 
+const SimulationContext = createContext<{
+  config: SessionConfig
+  setConfig: (value: SessionConfig) => void
+  session: SimSession
+  speed: number
+  setSpeed: (speed: number) => void
+} | null>(null)
+
+// Mở kết nối khi vào Mô phỏng lần đầu. Chuyển trang chỉ tháo phần hiển thị.
+export function SimulationProvider({ children }: { children: React.ReactNode }) {
+  const visible = !!useMatch('/simulation')
+  const [started, setStarted] = useState(false)
+  const [config, setConfig] = useState<SessionConfig>(DEFAULT_CONFIG)
+  const [speed, setSpeed] = useState(5)
+  useEffect(() => {
+    if (visible) setStarted(true)
+  }, [visible])
+  const session = useSimSession(started ? config : null)
+  return (
+    <SimulationContext.Provider value={{ config, setConfig, session, speed, setSpeed }}>
+      {children}
+    </SimulationContext.Provider>
+  )
+}
+
 export function SimulationPage() {
   const compat = useQuery({ queryKey: ['compat'], queryFn: () => api.compat() })
   const workloads = useQuery({ queryKey: ['workloads'], queryFn: () => api.workloads() })
   const policies = useQuery({ queryKey: ['policies'], queryFn: labApi.policies })
-  const [config, setConfig] = useState<SessionConfig>(DEFAULT_CONFIG)
-  const session = useSimSession(config)
+  const { config, setConfig, session, speed, setSpeed } = useContext(SimulationContext)!
   const { info, snapshot } = session
   const activeConfig = info?.config ?? config
 
@@ -78,7 +102,7 @@ export function SimulationPage() {
           <>
             <div className="grid items-start gap-4 xl:grid-cols-[minmax(17rem,0.8fr)_minmax(0,2fr)]">
               <div className="simulation-tools grid min-w-0 gap-4">
-                <Controls session={session} extra={<SaveButton session={session} />} />
+                <Controls session={session} playback={{ speed, setSpeed }} extra={<SaveButton session={session} />} />
                 <InjectPanel session={session} />
               </div>
               <Card title="Sơ đồ định tuyến">
@@ -135,9 +159,14 @@ function ModeNotice({ session }: { session: SimSession }) {
   )
 }
 
-export function Controls({ session, extra }: { session: SimSession; extra?: React.ReactNode }) {
+export function Controls({ session, extra, playback }: {
+  session: SimSession
+  extra?: React.ReactNode
+  playback?: { speed: number; setSpeed: (speed: number) => void }
+}) {
   const { snapshot, info, playing, finished, actions } = session
-  const [speed, setSpeed] = useState(5)
+  const [localSpeed, setLocalSpeed] = useState(5)
+  const { speed, setSpeed } = playback ?? { speed: localSpeed, setSpeed: setLocalSpeed }
   // phiên mới bắt đầu với tốc độ ×1 ở server: gửi lại tốc độ đang chọn
   useEffect(() => {
     if (info) actions.speed(speed)
@@ -298,14 +327,15 @@ function Metrics({ session }: { session: SimSession }) {
 }
 
 function QueueChart({ session }: { session: SimSession }) {
-  const { series, snapshot } = session
+  const { series, snapshot, injectionMarks } = session
+  const latest = injectionMarks.at(-1)
   const option = useMemo(
     () => ({
       animation: false,
-      grid: { left: 8, right: 28, top: 28, bottom: 24, containLabel: true },
+      grid: { left: 8, right: 28, top: latest ? 46 : 28, bottom: 24, containLabel: true },
       legend: { top: 0, right: 0, textStyle: { color: '#334155', fontSize: 11 }, itemWidth: 14, itemHeight: 2 },
       tooltip: { trigger: 'axis', valueFormatter: (v: number) => `${v} yêu cầu` },
-      xAxis: { type: 'value', ...AXIS, splitLine: { show: false }, axisLabel: { ...AXIS.axisLabel, formatter: (v: number) => fmtTime(v) }, min: 'dataMin', max: 'dataMax' },
+      xAxis: { type: 'value', ...AXIS, splitLine: { show: false }, axisLabel: { ...AXIS.axisLabel, formatter: (v: number) => fmtTime(v) }, min: Math.min(series[0]?.t ?? 0, injectionMarks[0]?.t ?? Infinity), max: Math.max(series.at(-1)?.t ?? 0, latest?.t ?? 0, 0.1) },
       yAxis: { type: 'value', minInterval: 1, ...AXIS },
       series: (snapshot?.servers ?? []).map((s, j) => ({
         name: `Máy chủ ${s.name}`,
@@ -315,9 +345,22 @@ function QueueChart({ session }: { session: SimSession }) {
         itemStyle: { color: SERVER_COLORS[j] },
         endLabel: { show: true, formatter: s.name, color: '#334155', fontSize: 11 },
         data: series.map((p) => [p.t, p.queue[j]]),
+        markLine: j === 0 && latest ? {
+          symbol: 'none',
+          lineStyle: { color: '#7c3aed', type: 'dashed', width: 1.5 },
+          data: injectionMarks.map(mark => ({
+            xAxis: mark.t,
+            name: `Chèn ${mark.count} · ${fmtTime(mark.t)}`,
+            label: {
+              show: mark === latest, formatter: '{b}', position: 'end',
+              align: mark.t < (series.at(-1)?.t ?? 0) / 2 ? 'left' : 'right',
+              color: '#6d28d9', fontSize: 11, fontWeight: 600,
+            },
+          })),
+        } : undefined,
       })),
     }),
-    [series, snapshot?.servers],
+    [series, snapshot?.servers, injectionMarks, latest],
   )
   if (!series.length) return <Empty />
   return <Chart option={option} height={220} />
@@ -381,7 +424,7 @@ export function DecisionLog({ session, title = 'Nhật ký quyết định (mẫ
                   return (
                     <tr
                       key={`${d.id}`}
-                      className={`border-t border-line hover:bg-slate-50 ${inspected?.req_id === d.id ? 'bg-blue-50' : ''}`}
+                      className={`border-t border-line hover:bg-slate-50 ${inspected?.req_id === d.id ? 'bg-blue-50' : d.source === 'injected' ? 'bg-violet-50 shadow-[inset_3px_0_#7c3aed]' : ''}`}
                     >
                       <td className="py-1">
                         <button
@@ -391,8 +434,8 @@ export function DecisionLog({ session, title = 'Nhật ký quyết định (mẫ
                           onClick={() => actions.inspect(d.id)}
                           className="flex flex-wrap gap-x-1 rounded py-1.5 text-left font-medium text-brand underline-offset-2 hover:underline"
                         >
-                          <span className={d.source === 'injected' ? 'text-violet-700' : 'text-ink'}>
-                            {d.source === 'injected' ? `+${d.id}` : `#${d.id}`}
+                          <span className={d.source === 'injected' ? 'rounded bg-violet-100 px-1 font-semibold text-violet-900' : 'text-ink'}>
+                            {d.source === 'injected' ? `Chèn +${d.id}` : `#${d.id}`}
                           </span>
                           <span>Xem quyết định</span>
                         </button>

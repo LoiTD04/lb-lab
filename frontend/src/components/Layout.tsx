@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom'
+import { SimulationProvider } from '../pages/simulation/SimulationPage'
 import { vi } from '../i18n/vi'
 
 const NAV = [
@@ -30,7 +31,7 @@ export function Layout() {
         </nav>
       </aside>
       <main className="min-w-0 pb-6">
-        <Outlet />
+        <SimulationProvider><Outlet /></SimulationProvider>
       </main>
     </div>
   )

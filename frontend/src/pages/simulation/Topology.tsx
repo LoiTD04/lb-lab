@@ -65,6 +65,9 @@ export function Topology({ info, snapshot, session }: { info: SessionInfo; snaps
   const [dots, setDots] = useState<Dot[]>([])
   const [results, setResults] = useState<Result[]>([])
   const [override, setOverride] = useState<{ from: number; to: number; at: number } | null>(null)
+  const [arrivals, setArrivals] = useState<{ at: number; server: number }[]>([])
+  const previous = useRef(snapshot.servers)
+  const [queueUntil, setQueueUntil] = useState<number[]>([])
   const [now, setNow] = useState(() => performance.now())
   const bucket = useRef({ tokens: MAX_TRACE_DOTS_PER_S, last: performance.now() })
   const pendingResults = useRef<CompactDispatch[]>([])
@@ -91,6 +94,8 @@ export function Topology({ info, snapshot, session }: { info: SessionInfo; snaps
     () =>
       session.onDispatch((items) => {
         const t = performance.now()
+        const added = items.filter(d => d.source === 'injected').map(d => ({ at: t, server: d.server }))
+        if (added.length) setArrivals(prev => [...prev.filter(a => t - a.at < 3000), ...added])
         const b = bucket.current
         b.tokens = Math.min(MAX_TRACE_DOTS_PER_S, b.tokens + ((t - b.last) / 1000) * MAX_TRACE_DOTS_PER_S)
         b.last = t
@@ -108,7 +113,7 @@ export function Topology({ info, snapshot, session }: { info: SessionInfo; snaps
         const ov = accepted.findLast((d) => d.override)
         if (ov) setOverride({ from: ov.proposed, to: ov.server, at: t })
       }),
-    [session],
+    [session.onDispatch],
   )
 
   // vòng animation
@@ -133,11 +138,22 @@ export function Topology({ info, snapshot, session }: { info: SessionInfo; snaps
 
   // phiên mới: xóa hình cũ
   useEffect(() => {
+    setArrivals([])
+    setQueueUntil([])
     setDots([])
     setResults([])
     setOverride(null)
     pendingResults.current = []
   }, [info])
+
+  useEffect(() => {
+    const before = previous.current
+    previous.current = snapshot.servers
+    if (snapshot.servers.some((s, i) => s.queue > before[i].queue)) {
+      const until = performance.now() + 900
+      setQueueUntil(prev => snapshot.servers.map((s, i) => s.queue > before[i].queue ? until : prev[i] ?? 0))
+    }
+  }, [snapshot.servers])
 
   const activePaths = new Set(dots.filter((d) => reduceMotion || now - d.born > FLIGHT_MS / 2).map((d) => d.server))
   const ovActive = override && now - override.at < 1200
@@ -207,9 +223,15 @@ export function Topology({ info, snapshot, session }: { info: SessionInfo; snaps
         {snapshot.servers.map((s, j) => {
           const y = SV.ys[j]
           const slot = 26
+          const added = arrivals.filter(a => a.server === j && now - a.at < 3000).length
+          const rising = s.queue > 0 && now < queueUntil[j]
           const res = results.filter((r) => r.server === j).slice(-1)[0]
           return (
             <g key={s.name}>
+              {added > 0 && (
+                <rect x={SV.x - 4} y={y - 4} width={SV.w + 8} height={SV.h + 8} rx={16}
+                  fill="#ede9fe" stroke={INJECTED} strokeWidth={2} />
+              )}
               <rect x={SV.x} y={y} width={SV.w} height={SV.h} rx={12} fill="#ffffff" stroke={SERVER_COLORS[j]} strokeWidth={2} />
               <text x={SV.x + 14} y={y + 22} fontSize={15} fontWeight={600} fill="#0f172a">
                 Máy chủ {s.name}
@@ -230,9 +252,18 @@ export function Topology({ info, snapshot, session }: { info: SessionInfo; snaps
                   stroke={k < s.busy ? SERVER_COLORS[j] : '#cbd5e1'}
                 />
               ))}
+              {added > 0 && (
+                <g>
+                  <title>Số yêu cầu chèn được định tuyến tới máy này trong 3 giây hiển thị gần nhất</title>
+                  <rect x={SV.x + SV.w - 110} y={y + 35} width={96} height={24} rx={6} fill="#ede9fe" />
+                  <text x={SV.x + SV.w - 62} y={y + 51} fontSize={13} fontWeight={700} textAnchor="middle" fill="#5b21b6">
+                    Chèn +{added}
+                  </text>
+                </g>
+              )}
               {/* hàng đợi */}
               {Array.from({ length: Math.min(s.queue, MAX_QUEUE_DOTS) }, (_, k) => (
-                <circle key={k} cx={SV.x + 20 + k * 13} cy={y + 80} r={4.5} fill={SERVER_COLORS[j]} opacity={0.45} />
+                <circle key={k} cx={SV.x + 20 + k * 13} cy={y + 80} r={4.5} fill={SERVER_COLORS[j]} opacity={rising ? 1 : 0.45} />
               ))}
               {s.queue > MAX_QUEUE_DOTS && (
                 <text x={SV.x + 20 + MAX_QUEUE_DOTS * 13} y={y + 84} fontSize={13} fill="#334155">
@@ -240,7 +271,7 @@ export function Topology({ info, snapshot, session }: { info: SessionInfo; snaps
                 </text>
               )}
               <text x={SV.x + 14} y={y + 106} fontSize={13} fill="#334155">
-                Worker {s.busy}/{s.workers} · Chờ {s.queue} · Đã nhận {s.received.toLocaleString('vi-VN')}
+                Worker {s.busy}/{s.workers} · <tspan fill={rising ? '#b45309' : '#334155'} fontWeight={rising ? 700 : 400}>Chờ {s.queue}</tspan> · Đã nhận {s.received.toLocaleString('vi-VN')}
               </text>
               {res && (
                 <text x={SV.x + SV.w - 14} y={y + 24} textAnchor="end" fontSize={14} fontWeight={600} fill={res.missed ? '#dc2626' : '#16a34a'}>
@@ -253,7 +284,7 @@ export function Topology({ info, snapshot, session }: { info: SessionInfo; snaps
 
         {/* request đang bay */}
         {!reduceMotion && dots.map((d) => {
-          const p = (now - d.born) / FLIGHT_MS
+          const p = Math.max(0, (now - d.born) / FLIGHT_MS)
           const pos =
             p < 0.5
               ? { x: sourceStart.x + (sourceEnd.x - sourceStart.x) * (p / 0.5), y: sourceStart.y + (sourceEnd.y - sourceStart.y) * (p / 0.5) }
@@ -263,16 +294,17 @@ export function Topology({ info, snapshot, session }: { info: SessionInfo; snaps
           const r = RADIUS[d.complexity ?? 'medium'] ?? 5
           const injected = d.source === 'injected'
           return (
-            <circle
-              key={`${d.id}-${d.born}`}
-              cx={pos.x}
-              cy={pos.y}
-              r={injected ? r + 1.5 : r}
-              fill={injected ? INJECTED : TRACE}
-              stroke="#ffffff"
-              strokeWidth={injected ? 2.5 : 1.5}
-              opacity={p < 0.5 || p >= 0.6 ? 1 : 0}
-            />
+            <g key={`${d.id}-${d.born}`} opacity={p < 0.5 || p >= 0.6 ? 1 : 0}>
+              {injected && <circle cx={pos.x} cy={pos.y} r={r + 5} fill="#ede9fe" stroke={INJECTED} strokeWidth={2} />}
+              <circle
+                cx={pos.x}
+                cy={pos.y}
+                r={injected ? r + 1.5 : r}
+                fill={injected ? INJECTED : TRACE}
+                stroke="#ffffff"
+                strokeWidth={injected ? 2.5 : 1.5}
+              />
+            </g>
           )
         })}
       </svg>
