@@ -138,6 +138,7 @@ function ViolationBars({ arms }: { arms: ArmOut[] }) {
           label: { show: true, position: 'right', color: '#334155', fontSize: 11, formatter: (p: { value: number }) => pct(p.value, 2) },
           markLine: {
             symbol: 'none',
+            precision: 3,
             data: [{ xAxis: BUDGET }],
             lineStyle: { color: '#0f172a', type: 'dashed', width: 1 },
             label: { formatter: '0,5%', color: '#0f172a' },

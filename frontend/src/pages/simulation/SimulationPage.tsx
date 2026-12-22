@@ -1,3 +1,4 @@
+
 import { useQuery } from '@tanstack/react-query'
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { Link, useMatch } from 'react-router-dom'
@@ -60,14 +61,14 @@ export function SimulationPage() {
   const activeConfig = info?.config ?? config
 
   return (
-    <div>
+    <div className="sim-preview">
       <PageHeader
         title="Mô phỏng"
-        subtitle="Chạy mô phỏng để xem yêu cầu được gửi đi đâu và hàng đợi thay đổi thế nào."
-        right={snapshot && <ModeBadge mode={snapshot.mode} />}
+        subtitle="Theo dõi định tuyến và hàng đợi trên ba máy chủ."
+        right={snapshot && <div className="session-line"><span data-live={session.playing}>{session.status !== 'ready' ? 'Mất kết nối' : session.finished ? 'Đã hoàn tất' : session.playing ? 'Đang chạy' : snapshot.dispatched ? 'Tạm dừng' : 'Sẵn sàng'}</span><ModeBadge mode={snapshot.mode} /></div>}
       />
       <div className="page-body flex flex-col gap-4">
-        <Card>
+        <Card className="sim-config">
           <div className="mb-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
             <div><span className="block text-xs text-muted">Thuật toán</span><b>{activeConfig.policy}</b></div>
             <div><span className="block text-xs text-muted">Tải đầu vào</span>{workloadLabel(activeConfig.workload_key) ?? 'Dữ liệu tùy chỉnh'}</div>
@@ -100,12 +101,12 @@ export function SimulationPage() {
           <Card>{session.status === 'error' || session.status === 'closed' ? 'Mất kết nối tới máy chủ mô phỏng.' : 'Đang mở phiên mô phỏng...'}</Card>
         ) : (
           <>
-            <div className="grid items-start gap-4 xl:grid-cols-[minmax(17rem,0.8fr)_minmax(0,2fr)]">
+            <div className="sim-workspace">
               <div className="simulation-tools grid min-w-0 gap-4">
                 <Controls session={session} playback={{ speed, setSpeed }} extra={<SaveButton session={session} />} />
                 <InjectPanel session={session} />
               </div>
-              <Card title="Sơ đồ định tuyến">
+              <Card title="Sơ đồ định tuyến" className="sim-graph">
                 <Topology info={info} snapshot={snapshot} session={session} />
                 <TopologyLegend />
               </Card>
@@ -146,14 +147,13 @@ function ModeNotice({ session }: { session: SimSession }) {
   if (snapshot.mode === 'interactive') {
     return (
       <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
-        <b>{vi.modes.interactive}</b> ({reasons.join(', ') || 'đã thay đổi tải hoặc chèn yêu cầu'}): cấu hình khác giao thức thực nghiệm;
-        khoảng cách giữa các yêu cầu và mức tải có thể khác điều kiện huấn luyện. Đây là kết quả mô phỏng tùy chỉnh.
+        <b>{vi.modes.interactive}</b> ({reasons.join(', ') || 'đã thay đổi tải hoặc chèn yêu cầu'}): kết quả theo tải tùy chỉnh, có thể khác điều kiện huấn luyện và kiểm chứng.
       </div>
     )
   }
   return (
     <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-2 text-sm text-green-800">
-      <b>{vi.modes.verified}</b>: Dùng chuỗi yêu cầu và mức tải theo cấu hình kiểm chứng.
+      <b>{vi.modes.verified}</b>: Giữ nguyên chuỗi yêu cầu và mức tải gốc.
       {info.level === 'S' && ' Cấu hình mức S: Bài báo không có số tham chiếu cho cấu hình này.'}
     </div>
   )
@@ -181,7 +181,7 @@ export function Controls({ session, extra, playback }: {
     actions.speed(value)
   }
   return (
-    <Card title="Điều khiển mô phỏng">
+    <Card title="Điều khiển mô phỏng" className="sim-controls">
       <div className="flex flex-wrap items-center gap-3">
         {playing ? (
           <Btn onClick={actions.pause} primary>
@@ -229,10 +229,16 @@ export function Controls({ session, extra, playback }: {
           </div>
         </details>
         <div className="w-full border-t border-line pt-2 text-xs leading-relaxed text-muted tabular-nums">
-          <div>
-            Thời gian {fmtTime(snapshot.t)} / {fmtTime(duration)}
-            {finished && <span className="ml-2 font-semibold text-ok">Đã chạy hết đoạn</span>}
-          </div>
+          <progress aria-label="Tiến độ theo thời gian" value={Math.min(snapshot.t, duration)} max={duration || 1} />
+          {finished ? (
+            <div className="flex flex-wrap gap-x-1">
+              <span className="font-semibold text-ok">Đã hoàn tất</span>
+              <span>· Thời lượng đầu vào <strong>{fmtTime(duration)}</strong></span>
+              <span>· Thời gian mô phỏng <strong>{fmtTime(snapshot.t)}</strong></span>
+            </div>
+          ) : (
+            <div>Thời gian <strong>{fmtTime(snapshot.t)}</strong> / {fmtTime(duration)}</div>
+          )}
           <div>
             Yêu cầu {p.trace_index.toLocaleString('vi-VN')}/{p.trace_total.toLocaleString('vi-VN')} · đã hoàn tất{' '}
             {snapshot.completed.toLocaleString('vi-VN')}
@@ -250,7 +256,7 @@ export function InjectPanel({ session, note }: { session: SimSession; note?: str
   if (!info || !snapshot) return null
   const selected = info.functions.find((f) => f.func_id === func) ?? info.functions[0]
   return (
-    <Card title="Can thiệp tải">
+    <Card title="Can thiệp tải" className="sim-inject">
       <div className="flex flex-wrap items-center gap-2">
         {(
           [
@@ -312,7 +318,7 @@ function Metrics({ session }: { session: SimSession }) {
   const m = session.snapshot!.metrics
   const vr = m.violation_rate
   return (
-    <div className="metric-strip">
+    <div className="metric-strip" data-slo={vr === null ? undefined : vr <= BUDGET ? "ok" : "bad"}>
       <Stat label="Độ trễ trung bình" value={ms(m.mean_ms)} />
       <Stat label="Độ trễ P95" value={ms(m.p95_ms)} />
       <Stat label="Độ trễ P99" value={ms(m.p99_ms)} />
@@ -385,6 +391,7 @@ function ViolationChart({ session }: { session: SimSession }) {
           data: series.filter((p) => p.violation_rate !== null).map((p) => [p.t, p.violation_rate]),
           markLine: {
             symbol: 'none',
+            precision: 3,
             data: [{ yAxis: BUDGET }],
             lineStyle: { color: '#0f172a', type: 'dashed', width: 1 },
             label: { formatter: '0,5%', color: '#0f172a' },

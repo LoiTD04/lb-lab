@@ -277,7 +277,7 @@ function Overlay({ sides, pick, fmt, axis, budget }: {
         data: s.series.filter((p) => pick(p) !== null).map((p) => [p.t, pick(p)]),
         markLine:
           budget && i === 0
-            ? { symbol: 'none', data: [{ yAxis: BUDGET }], lineStyle: { color: '#0f172a', type: 'dashed', width: 1 }, label: { formatter: '0,5%', color: '#0f172a' } }
+            ? { symbol: 'none', precision: 3, data: [{ yAxis: BUDGET }], lineStyle: { color: '#0f172a', type: 'dashed', width: 1 }, label: { formatter: '0,5%', color: '#0f172a' } }
             : undefined,
       })),
     }),

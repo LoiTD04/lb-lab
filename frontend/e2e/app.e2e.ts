@@ -51,7 +51,7 @@ test('Mô phỏng: từng bước, chi tiết định tuyến, chạy, chèn yê
 
   // chạy đến hết đoạn
   await page.getByRole('button', { name: 'Chạy đến hết' }).click()
-  await expect(page.getByText('Đã chạy hết đoạn')).toBeVisible({ timeout: 60_000 })
+  await expect(page.locator('progress + div').filter({ hasText: /Đã hoàn tất.*Thời lượng đầu vào.*Thời gian mô phỏng/ })).toBeVisible({ timeout: 60_000 })
 
   // reset: về lại Verified
   await page.getByRole('button', { name: 'Đặt lại' }).click()
@@ -207,7 +207,7 @@ test('So sánh trực quan: hai phiên cùng luồng vào, chèn request, lưu, 
   await page.getByRole('button', { name: 'Tạm dừng' }).click()
   await page.screenshot({ path: `${SHOTS}/comparison-visual.png`, fullPage: true })
   await page.getByRole('button', { name: 'Chạy đến hết' }).click()
-  await expect(page.getByText('Đã chạy hết đoạn')).toBeVisible({ timeout: 60_000 })
+  await expect(page.locator('progress + div').filter({ hasText: /Đã hoàn tất.*Thời lượng đầu vào.*Thời gian mô phỏng/ })).toBeVisible({ timeout: 60_000 })
   await expect(page.getByText('Chỉ số hai bên', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: 'Lưu vào Lịch sử' }).click()
   const saved = page.getByRole('link', { name: /Đã lưu #\d+/ })

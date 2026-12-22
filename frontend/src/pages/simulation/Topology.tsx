@@ -4,7 +4,7 @@ import type { CompactDispatch, SessionInfo, SimSession, Snapshot } from '../../s
 export const SERVER_COLORS = ['#2563eb', '#0d9488', '#ea580c']
 const INJECTED = '#7c3aed'
 const TRACE = '#475569'
-const FLIGHT_MS = 900
+const FLIGHT_MS = 1000
 const MAX_TRACE_DOTS_PER_S = 30
 const MAX_QUEUE_DOTS = 14
 const RESULT_MS = 1400
@@ -181,9 +181,9 @@ export function Topology({ info, snapshot, session }: { info: SessionInfo; snaps
             key={j}
             d={curve(geometry, j)}
             fill="none"
-            stroke={activePaths.has(j) ? SERVER_COLORS[j] : '#cbd5e1'}
-            strokeWidth={activePaths.has(j) ? 3 : 2}
-            opacity={activePaths.has(j) ? 0.9 : 1}
+            stroke={SERVER_COLORS[j]}
+            strokeWidth={activePaths.has(j) ? 2.6 : 1.7}
+            opacity={activePaths.has(j) ? 0.9 : 0.36}
           />
         ))}
 
@@ -194,18 +194,18 @@ export function Topology({ info, snapshot, session }: { info: SessionInfo; snaps
             y={LB.y}
             width={LB.w}
             height={LB.h}
-            rx={12}
-            fill="#ffffff"
+            rx={6}
+            fill="#f0f6ff"
             stroke={ovActive ? '#d97706' : '#2563eb'}
             strokeWidth={ovActive ? 3 : 2}
           />
           <text x={LB.x + LB.w / 2} y={LB.y + 24} textAnchor="middle" fontSize={15} fontWeight={600} fill="#0f172a">
             Bộ cân bằng tải
           </text>
-          <text x={LB.x + LB.w / 2} y={LB.y + 44} textAnchor="middle" fontSize={13} fill="#334155">
+          <text x={LB.x + LB.w / 2} y={LB.y + 44} textAnchor="middle" fontSize={15} fill="#334155">
             {policy}
           </text>
-          <text x={LB.x + LB.w / 2} y={LB.y + 64} textAnchor="middle" fontSize={12.5} fill={info.guard_enabled ? '#15803d' : '#64748b'}>
+          <text x={LB.x + LB.w / 2} y={LB.y + 64} textAnchor="middle" fontSize={14} fill={info.guard_enabled ? '#15803d' : '#64748b'}>
             Runtime Guard: {info.guard_enabled ? 'Bật' : 'Tắt'}
           </text>
           <text x={LB.x + LB.w / 2} y={LB.y + 82} textAnchor="middle" fontSize={12} fill="#64748b">
@@ -229,10 +229,11 @@ export function Topology({ info, snapshot, session }: { info: SessionInfo; snaps
           return (
             <g key={s.name}>
               {added > 0 && (
-                <rect x={SV.x - 4} y={y - 4} width={SV.w + 8} height={SV.h + 8} rx={16}
+                <rect x={SV.x - 4} y={y - 4} width={SV.w + 8} height={SV.h + 8} rx={9}
                   fill="#ede9fe" stroke={INJECTED} strokeWidth={2} />
               )}
-              <rect x={SV.x} y={y} width={SV.w} height={SV.h} rx={12} fill="#ffffff" stroke={SERVER_COLORS[j]} strokeWidth={2} />
+              <rect x={SV.x} y={y} width={SV.w} height={SV.h} rx={6} fill="#ffffff" stroke="#bfcfdb" strokeWidth={1.25} />
+              <rect x={SV.x} y={y+3} rx={2} width={4} height={SV.h-6} fill={SERVER_COLORS[j]} />
               <text x={SV.x + 14} y={y + 22} fontSize={15} fontWeight={600} fill="#0f172a">
                 Máy chủ {s.name}
               </text>
@@ -246,8 +247,8 @@ export function Topology({ info, snapshot, session }: { info: SessionInfo; snaps
                   x={SV.x + 14 + k * (slot + 6)}
                   y={y + 34}
                   width={slot}
-                  height={slot}
-                  rx={4}
+                  height={20}
+                  rx={2}
                   fill={k < s.busy ? SERVER_COLORS[j] : '#f1f5f9'}
                   stroke={k < s.busy ? SERVER_COLORS[j] : '#cbd5e1'}
                 />
@@ -270,7 +271,7 @@ export function Topology({ info, snapshot, session }: { info: SessionInfo; snaps
                   +{s.queue - MAX_QUEUE_DOTS}
                 </text>
               )}
-              <text x={SV.x + 14} y={y + 106} fontSize={13} fill="#334155">
+              <text x={SV.x + 14} y={y + 106} fontSize={compact ? 13 : 15} fill="#334155">
                 Worker {s.busy}/{s.workers} · <tspan fill={rising ? '#b45309' : '#334155'} fontWeight={rising ? 700 : 400}>Chờ {s.queue}</tspan> · Đã nhận {s.received.toLocaleString('vi-VN')}
               </text>
               {res && (
@@ -285,16 +286,13 @@ export function Topology({ info, snapshot, session }: { info: SessionInfo; snaps
         {/* request đang bay */}
         {!reduceMotion && dots.map((d) => {
           const p = Math.max(0, (now - d.born) / FLIGHT_MS)
-          const pos =
-            p < 0.5
-              ? { x: sourceStart.x + (sourceEnd.x - sourceStart.x) * (p / 0.5), y: sourceStart.y + (sourceEnd.y - sourceStart.y) * (p / 0.5) }
-              : p < 0.6
-                ? { x: LB.x + LB.w / 2, y: LB.y + LB.h / 2 }
-                : pointOnCurve(geometry, d.server, (p - 0.6) / 0.4)
+          const pos = p < 0.45
+            ? { x: sourceStart.x + (sourceEnd.x - sourceStart.x) * (p / 0.45), y: sourceStart.y + (sourceEnd.y - sourceStart.y) * (p / 0.45) }
+            : pointOnCurve(geometry, d.server, Math.max(0, (p - 0.55) / 0.45))
           const r = RADIUS[d.complexity ?? 'medium'] ?? 5
           const injected = d.source === 'injected'
           return (
-            <g key={`${d.id}-${d.born}`} opacity={p < 0.5 || p >= 0.6 ? 1 : 0}>
+            <g key={`${d.id}-${d.born}`} opacity={p < 0.45 || p >= 0.55 ? 1 : 0}>
               {injected && <circle cx={pos.x} cy={pos.y} r={r + 5} fill="#ede9fe" stroke={INJECTED} strokeWidth={2} />}
               <circle
                 cx={pos.x}
@@ -329,8 +327,8 @@ export function TopologyLegend() {
         </svg>
         Yêu cầu chèn
       </span>
-      <span>Ô đậm biểu thị worker đang bận. Chấm nhạt biểu thị yêu cầu đang chờ.</span>
-      <span title={`Sơ đồ vẽ tối đa ${MAX_TRACE_DOTS_PER_S} yêu cầu từ dữ liệu mỗi giây.`}>Sơ đồ vẽ mẫu. Chỉ số tính trên toàn bộ yêu cầu.</span>
+      <span>Ô màu: worker bận · Dãy chấm: hàng đợi</span>
+      <span title={`Sơ đồ vẽ tối đa ${MAX_TRACE_DOTS_PER_S} yêu cầu từ dữ liệu mỗi giây.`}>Hình động lấy mẫu, chỉ số tính trên toàn bộ yêu cầu.</span>
     </div>
   )
 }
